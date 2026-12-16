@@ -450,9 +450,14 @@ function renderBirthForm() {
   box.textContent = '';
   for (const w of [me(), them()]) {
     const b = (settings.births || {})[w] || {}, f = document.createElement('div'); f.className = 'bperson'; f.dataset.w = w;
-    f.innerHTML = `<p class="lhead"></p><div class="two"><div><label>Date of birth</label><input type="date" class="bdate"></div><div><label>Time <small>if known</small></label><input type="time" class="btime"></div></div><label>Place of birth</label><input class="bplace" autocomplete="off" placeholder="Start typing a city"><div class="bres" role="listbox"></div><p class="beatnote bchosen"></p>`;
+    // the month and day come from the birthday already on the calendar; only the year is new
+    const bd = (settings.dates || []).find((d) => d.kind === 'birthday' && d.who === w), md = bd ? bd.md : '';
+    const dateField = md ? `<div><label>Year of birth <small>born ${new Date(2000, +md.slice(0, 2) - 1, +md.slice(3)).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</small></label><input type="number" class="byear" inputmode="numeric" min="1900" max="${today.getFullYear()}" placeholder="e.g. 1990"></div>` : '<div><label>Date of birth</label><input type="date" class="bdate"></div>';
+    f.innerHTML = `<p class="lhead"></p><div class="two">${dateField}<div><label>Time <small>if known</small></label><input type="time" class="btime"></div></div><label>Place of birth</label><input class="bplace" autocomplete="off" placeholder="Start typing a city"><div class="bres" role="listbox"></div><p class="beatnote bchosen"></p>`;
+    f.dataset.md = md;
     f.querySelector('.lhead').textContent = w === me() ? `${nm(w)} (you)` : nm(w);
-    f.querySelector('.bdate').value = b.date || ''; f.querySelector('.btime').value = b.time || '';
+    if (md) f.querySelector('.byear').value = b.date ? b.date.slice(0, 4) : ''; else f.querySelector('.bdate').value = b.date || '';
+    f.querySelector('.btime').value = b.time || '';
     f.querySelector('.bplace').value = (b.place && b.place.name) || '';
     if (b.place) { f.dataset.place = JSON.stringify(b.place); f.querySelector('.bchosen').textContent = `${b.place.lat}°, ${b.place.lon}° · ${b.place.tz}`; }
     const inp = f.querySelector('.bplace'), res = f.querySelector('.bres');
@@ -475,10 +480,15 @@ $('#birthForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const births = Object.assign({}, settings.births || {}); let bad = '';
   for (const f of document.querySelectorAll('#birthPeople .bperson')) {
-    const w = f.dataset.w, date = f.querySelector('.bdate').value, time = f.querySelector('.btime').value, pl = f.dataset.place ? JSON.parse(f.dataset.place) : null;
+    const w = f.dataset.w, time = f.querySelector('.btime').value, pl = f.dataset.place ? JSON.parse(f.dataset.place) : null;
+    const yr = f.dataset.md ? f.querySelector('.byear').value.trim() : '';
+    if (f.dataset.md && yr && !(/^\d{4}$/.test(yr) && +yr >= 1900 && +yr <= today.getFullYear())) { bad = `Enter ${nm(w)}'s year of birth as four digits.`; continue; }
+    const date = f.dataset.md ? (yr ? `${yr}-${f.dataset.md}` : '') : f.querySelector('.bdate').value;
     if (!date && !pl) { delete births[w]; continue; }
-    if (!date || !pl) { bad = `Add both a date and a listed place for ${nm(w)}, or leave both empty.`; continue; }
+    if (!date || !pl) { bad = `Add both ${f.dataset.md ? 'a year' : 'a date'} and a listed place for ${nm(w)}, or leave both empty.`; continue; }
     births[w] = { date, time, place: pl };
+    // a full birth date also fills in the birthday on the calendar if it was missing
+    if (!f.dataset.md) { settings.dates = (settings.dates || []).filter((d) => !(d.kind === 'birthday' && d.who === w)).concat({ md: date.slice(5), kind: 'birthday', who: w }); }
   }
   if (bad) { toast(bad); return; }
   settings = Object.assign({}, settings, { births }); chartKey = ''; document.activeElement.blur(); render(); toast('Saved. Your charts are drawn.');
@@ -756,7 +766,9 @@ function buildSettings(o) {
   if (mdOf(o.bdThem)) dates.push({ md: mdOf(o.bdThem), kind: 'birthday', who: o.themW });
   if (mdOf(o.bdMe)) dates.push({ md: mdOf(o.bdMe), kind: 'birthday', who: o.meW });
   if (mdOf(o.anni)) dates.push({ md: mdOf(o.anni), kind: 'anniversary', who: '' });
-  return { start: o.start, names: { [o.meW]: o.nMe.trim().slice(0, 40), [o.themW]: o.nThem.trim().slice(0, 40) }, dates, births: (settings && settings.births) || {} };
+  const births = JSON.parse(JSON.stringify((settings && settings.births) || {}));
+  for (const d of dates) if (d.kind === 'birthday' && births[d.who]) births[d.who].date = births[d.who].date.slice(0, 5) + d.md;
+  return { start: o.start, names: { [o.meW]: o.nMe.trim().slice(0, 40), [o.themW]: o.nThem.trim().slice(0, 40) }, dates, births };
 }
 // ---------- the cube ----------
 const RING = ['day', 'calendar', 'together', 'sky'], FACE_NAME = { day: 'The day', calendar: 'Our calendar', together: 'Together', sky: 'The sky', charts: 'Our charts', base: 'Keepsake and settings' };

@@ -23,7 +23,7 @@ $('#note').value='from ada';$('#note').dispatchEvent(new Event('blur'));await wa
 const st=await (await fetch('/api/couple',{headers:{'x-couple':code}})).json();R.server=st.marks.map(m=>m.who+':'+m.dir+':'+m.note).sort().join(' / ');
 R.progress=$('#progt').textContent;R.stats=[$('#sTog').textContent,$('#sStreak').textContent,$('#sLeft').textContent].join(',');
 R.nextBefore=$('#next').textContent;
-R.inkDef=!!document.getElementById('ink');R.inkOn=getComputedStyle(document.querySelector('#pad polyline.m')).filter.includes('ink');
+R.inkDef=!!document.getElementById('ink');R.gridFilter=getComputedStyle(document.querySelector('.day polyline')).filter;R.inkOn=getComputedStyle(document.querySelector('#pad polyline.m')).filter.includes('ink');
 {const post0=(b)=>fetch('/api/couple',{method:'POST',headers:{'content-type':'application/json','x-couple':code},body:JSON.stringify(b)});
 const pb=setInterval(()=>post0({action:'hold',who:'b',on:true}),700);await post0({action:'hold',who:'b',on:true});
 const br=$('#breath'),r0=br.getBoundingClientRect(),ev=(t)=>br.dispatchEvent(new PointerEvent(t,{pointerId:7,bubbles:true,clientX:r0.left+50,clientY:r0.top+50}));
@@ -38,7 +38,7 @@ R.tabs=[...document.querySelectorAll('#chartTabs .tab')].map(b=>b.textContent).j
 [...document.querySelectorAll('#chartTabs .tab')].find(b=>b.textContent==='Together').click();await wait(100);R.syn=document.querySelectorAll('#chartBody .tr').length;R.synLines=document.querySelectorAll('#chartBody .wasp').length;R.comp=$('#chartBody').textContent.includes('Composite Sun in');${process.env.STOPAT==='chartus'?"document.querySelector('#chartsCard').scrollIntoView();throw 'stop';":''}R.wheelBoth=document.querySelectorAll('#chartBody .wpl').length;
 [...document.querySelectorAll('#chartTabs .tab')].find(b=>/Ben/.test(b.textContent)).click();await wait(100);R.benNoTime=/no rising sign/.test($('#chartBody').textContent);${process.env.STOPAT==='chartben'?"throw 'stop';":''}
 R.skyHasPersonal=[...document.querySelectorAll('#transits .tr b')].map(b=>b.textContent).join('|');
-$('#settings').open=true;const bp=document.querySelector('#birthPeople .bplace');bp.focus();bp.value='Burl';bp.dispatchEvent(new Event('input'));await wait(1500);R.cityHits=[...document.querySelectorAll('#birthPeople .bopt')].map(b=>b.textContent).slice(0,8).join('|');bp.blur();$('#settings').open=false;}
+$('#settings').open=true;const bp=document.querySelector('#birthPeople .bplace');bp.focus();bp.value='Burl';bp.dispatchEvent(new Event('input'));await wait(1500);R.cityHits=[...document.querySelectorAll('#birthPeople .bopt')].map(b=>b.textContent).slice(0,8).join('|');R.benYear=(()=>{const f=document.querySelector('#birthPeople .bperson[data-w="b"]');return f&&f.querySelector('.byear')?f.querySelector('.byear').value+'|'+f.querySelector('label').textContent:'none';})();bp.blur();$('#settings').open=false;}
 $('#facebar [data-go="sky"]').click();await wait(800);R.skyFace=!$('#face-sky').hidden&&$('#face-calendar').hidden&&$('#cubeName').textContent==='The sky';
 $('#cubeBtn').click();await wait(100);${process.env.STOPAT==='overview'?"throw 'stop';":''}R.ovCards=document.querySelectorAll('#overview .ovcard').length;R.ovSums=[...document.querySelectorAll('#overview .ovsum')].filter(x=>x.textContent.trim()).length;R.ovCur=(document.querySelector('#overview .ovcard.cur')||{}).dataset;R.ovCur=R.ovCur&&R.ovCur.go;
 document.querySelector('#overview .ovcard[data-go="charts"]').click();await wait(800);R.chartsFace=!$('#face-charts').hidden&&$('#overview').hidden;
@@ -46,7 +46,7 @@ $('#facebar [data-go="day"]').click();await wait(800);R.backDay=!$('#face-day').
 window.print=()=>{R.printed=true};$('#keepOpen').click();await wait(200);${process.env.STOPAT==='keep'?"throw 'stop';":''}R.keepShown=!$('#keepsake').hidden&&$('#app').hidden;R.keepCells=document.querySelectorAll('.kcell').length;R.keepBoth=document.querySelectorAll('.kcell.both').length;R.keepText=$('#keepBody').textContent;R.kpos=[scrollY,$('.kcover').getBoundingClientRect().top,$('.kcover').offsetHeight,$('.ksheet').offsetHeight,$('#keepBody').offsetHeight,document.documentElement.scrollHeight,innerHeight].join(',');R.kfern=$('.kfern').getBoundingClientRect().height;
 $('#keepPrint').click();$('#keepBack').click();await wait(100);R.keepBack=!$('#app').hidden&&$('#keepsake').hidden;}
 
-R.pinBeforeTurn=$('#pinnae').children[0].classList.contains('on');$('#facebar [data-go="calendar"]').click();await wait(800);R.calShown=!$('#face-calendar').hidden&&$('#face-day').hidden&&$('#facebar [data-go="calendar"]').getAttribute('aria-current')==='true';R.printAfter=$('#printt').textContent;R.pin1=$('#pinnae').children[0].classList.contains('on');R.pin2=$('#pinnae').children[1].classList.contains('on');R.printLabel=$('#print').getAttribute('aria-label');
+R.pinBeforeTurn=$('#pinnae').children[0].classList.contains('on');$('#facebar [data-go="calendar"]').click();await wait(800);${process.env.STOPAT==='cal'?"throw 'stop';":''}R.calShown=!$('#face-calendar').hidden&&$('#face-day').hidden&&$('#facebar [data-go="calendar"]').getAttribute('aria-current')==='true';R.printAfter=$('#printt').textContent;R.pin1=$('#pinnae').children[0].classList.contains('on');R.pin2=$('#pinnae').children[1].classList.contains('on');R.printLabel=$('#print').getAttribute('aria-label');
 const post=(b)=>fetch('/api/couple',{method:'POST',headers:{'content-type':'application/json','x-couple':code},body:JSON.stringify(b)});
 await post({action:'touch',who:'b'});document.dispatchEvent(new Event('visibilitychange'));await wait(500);R.beatToast=$('#toast').textContent;R.glow=$('#glow').classList.contains('on');
 $('#beat').click();await wait(400);R.sentToast=$('#toast').textContent;
@@ -74,7 +74,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/${process.env.FRAME ? '__frame' : '__test'}`;
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'od-e2e-'));
 const width = +(process.env.WIDTH || 390);
-const out = await new Promise((resolve) => cp.execFile(CHROME, ['--headless=new', '--disable-gpu', `--user-data-dir=${prof}`, `--window-size=${width},${process.env.HEIGHT || 1800}`, '--virtual-time-budget=20000', ...(process.env.SHOT ? [`--screenshot=${process.env.SHOT}`] : ['--dump-dom']), url], { maxBuffer: 1 << 26, timeout: 120000 }, (e, so) => resolve(so || '')));
+const out = await new Promise((resolve) => cp.execFile(CHROME, ['--headless=new', '--disable-gpu', `--user-data-dir=${prof}`, ...(process.env.DPR ? [`--force-device-scale-factor=${process.env.DPR}`] : []), `--window-size=${width},${process.env.HEIGHT || 1800}`, '--virtual-time-budget=20000', ...(process.env.SHOT ? [`--screenshot=${process.env.SHOT}`] : ['--dump-dom']), url], { maxBuffer: 1 << 26, timeout: 120000 }, (e, so) => resolve(so || '')));
 server.close(); fs.rmSync(prof, { recursive: true, force: true });
 if (process.env.SHOT) { console.log('screenshot: ' + process.env.SHOT); process.exit(0); }
 const m = /<pre id="__r" hidden="">([\s\S]*?)<\/pre>/.exec(out);
@@ -97,6 +97,7 @@ const checks = [
   [R.skyFace && R.ovCards === 6 && R.ovSums === 6 && R.ovCur === 'sky' && R.chartsFace && R.backDay, 'cube: bar turns faces, overview shows six live cards, one face at a time'],
   [R.seal && R.reveal && R.sealGone, "today's words unfold from a seal"],
   [R.inkDef && R.inkOn, 'strokes drawn with the ink filter'],
+  [R.gridFilter === 'none', 'calendar cells draw crisp lines, without the ink filter'],
   [R.breathHeld && /^Together/.test(R.breathStatus || ''), 'breathing together when both hold (the pulse itself needs animation frames; checked by eye)'],
   [/^\|Hold to breathe together$/.test(R.breathAfter || '') && R.breatheKind === 'breathe', 'letting go resets, and Ben was invited to breathe'],
   [/Ben appreciated about you/.test(R.thanksTheirs || '') && /how you listened/.test(R.thanksTheirs || '') && R.thanksServer === 'a:your patience/b:how you listened', 'appreciations save and show'],
@@ -105,6 +106,7 @@ const checks = [
   [R.syn >= 1 && R.synLines === R.syn && R.comp && R.wheelBoth === 16, 'together: both rings, aspect lines, synastry readings, composite'],
   [R.benNoTime, 'a chart without a birth time says what it cannot show'],
   [/Vermont, US/.test(R.cityHits || ''), 'birth place search finds Burlington, Vermont'],
+  [/^1988\|Year of birth\s*born December 20$/.test(R.benYear || ''), "Ben's birth date comes from his birthday; only the year is asked"],
   [R.replay && R.replayBtn, "Ben's line replays when the day opens"],
   [/^0 \/ 99/.test(R.printBefore || '') && /^1 \/ 99/.test(R.printAfter || '') && R.pin1 && !R.pin2 && /1 of 99/.test(R.printLabel || ''), 'print develops one leaflet for the shared X, with the count beside it'],
   [typeof R.durA === 'number', 'your stroke is saved with its timing (the synthetic stroke takes ~0 ms; npm test checks a real value)'],
