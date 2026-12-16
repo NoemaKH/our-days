@@ -157,10 +157,67 @@
     if (!birth || !/^\d{4}-\d\d-\d\d$/.test(birth.date) || !birth.place) return null;
     const timeKnown = /^\d\d:\d\d$/.test(birth.time || '');
     const t = toUTC(birth.date, timeKnown ? birth.time : '12:00', birth.place.tz);
+    return chartAt(t, birth.place.lat, birth.place.lon, timeKnown, birth.date);
+  }
+  function chartAt(t, lat, lonE, timeKnown, date) {
     const pts = {}; for (const b of PLANETS) pts[b] = lon(b, t);
-    const c = { t, timeKnown, pts, date: birth.date };
-    if (timeKnown) { const an = angles(t, birth.place.lat, birth.place.lon); pts.Ascendant = an.asc; pts.Midheaven = an.mc; c.ascSign = signOf(an.asc); }
+    const c = { t, timeKnown, pts, date, lat, lon: lonE };
+    if (timeKnown) { const an = angles(t, lat, lonE); pts.Ascendant = an.asc; pts.Midheaven = an.mc; c.ascSign = signOf(an.asc); }
     return c;
+  }
+  // Davison relationship chart: a real moment and place, halfway between the two births in time
+  // and (shortest-arc) in space; the "uncorrected" form.
+  function davison(a, b) {
+    if (!a || !b) return null;
+    const t = new Date((a.t.getTime() + b.t.getTime()) / 2), d = norm(b.lon - a.lon);
+    const lonE = ((a.lon + (d > 180 ? (d - 360) / 2 : d / 2) + 540) % 360) - 180, lat = (a.lat + b.lat) / 2;
+    const c = chartAt(t, lat, lonE, a.timeKnown && b.timeKnown, t.toISOString().slice(0, 10));
+    c.moonApprox = !(a.timeKnown && b.timeKnown); return c;
+  }
+  // ---- the tradition's grammar: dignity, sect, houses, aspects (Ptolemy, Tetrabiblos I.5-19; Lilly, Christian Astrology I) ----
+  const DOM = { Sun: [4], Moon: [3], Mercury: [2, 5], Venus: [1, 6], Mars: [0, 7], Jupiter: [8, 11], Saturn: [9, 10] };
+  const EXA = { Sun: 0, Moon: 1, Mercury: 5, Venus: 11, Mars: 9, Jupiter: 3, Saturn: 6 };
+  const MODE = ['cardinal', 'fixed', 'mutable'];
+  function dignity(p, l) {
+    if (!DOM[p]) return null; const s = signOf(l);
+    if (DOM[p].includes(s)) return 'domicile'; if (EXA[p] === s) return 'exaltation';
+    if (DOM[p].some((x) => (x + 6) % 12 === s)) return 'detriment'; if ((EXA[p] + 6) % 12 === s) return 'fall';
+    return null;
+  }
+  const houseOf = (c, l) => (c && c.timeKnown && c.ascSign != null ? ((signOf(l) - c.ascSign + 12) % 12) + 1 : null);
+  // above the horizon when the Sun is between the Descendant and the Ascendant through the Midheaven
+  const sect = (c) => (c && c.timeKnown && c.pts.Ascendant != null ? (norm(c.pts.Sun - c.pts.Ascendant) >= 180 ? 'day' : 'night') : null);
+  function aspectsWithin(c, moonOk) {
+    const ks = PLANETS.filter((k) => k !== 'Moon' || moonOk), out = [];
+    for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
+      const p = ks[i], q = ks[j], s = sep(c.pts[p], c.pts[q]), lim = p === 'Sun' || p === 'Moon' || q === 'Sun' || q === 'Moon' ? 8 : 6;
+      for (const asp of ASPECTS) { const orb = Math.abs(s - asp.deg); if (orb <= lim) out.push({ a: p, b: q, aspect: asp.name, deg: asp.deg, orb, verb: asp.verb }); }
+    }
+    return out.sort((x, y) => x.orb - y.orb);
+  }
+  function analyze(c) {
+    if (!c) return null;
+    const pl = PLANETS.map((k) => { const si = signOf(c.pts[k]); return { k, sign: SIGNS[si], si, elem: ELEM[si % 4], mode: MODE[si % 3], house: houseOf(c, c.pts[k]), dignity: dignity(k, c.pts[k]), ruler: RULER[si] }; });
+    const count = (f) => { const o = {}; for (const p of pl) o[p[f]] = (o[p[f]] || 0) + 1; return o; };
+    const out = { planets: pl, elems: count('elem'), modes: count('mode'), sect: sect(c), aspects: aspectsWithin(c, c.timeKnown && !c.moonApprox) };
+    if (c.timeKnown && c.ascSign != null) {
+      const r = RULER[c.ascSign]; out.asc = { sign: SIGNS[c.ascSign], elem: ELEM[c.ascSign % 4], mode: MODE[c.ascSign % 3] };
+      out.ruler = Object.assign({ k: r }, pl.find((p) => p.k === r));
+    }
+    return out;
+  }
+  // Ptolemy, Tetrabiblos IV.5: lasting when the luminaries of the two nativities are in harmonious aspect (trine,
+  // sextile), "even more when the husband's moon is in such aspect with the wife's sun". Aspects counted by sign.
+  function luminaries(a, b) {
+    if (!a || !b) return [];
+    const kind = (x, y) => { const d = (signOf(y) - signOf(x) + 12) % 12, n = Math.min(d, 12 - d); return n === 4 ? 'trine' : n === 2 ? 'sextile' : n === 0 ? 'same sign' : n === 6 ? 'opposite' : n === 3 ? 'square' : 'no aspect (inconjunct)'; };
+    const pairs = [['Sun', 'Sun'], ['Moon', 'Moon'], ['Sun', 'Moon'], ['Moon', 'Sun']];
+    return pairs.map(([p, q]) => ({ a: p, b: q, kind: kind(a.pts[p], b.pts[q]), approx: (p === 'Moon' && !a.timeKnown) || (q === 'Moon' && !b.timeKnown) }));
+  }
+  // where one person's planets fall in the other's houses (whole sign)
+  function overlay(from, into) {
+    if (!from || !into || !into.timeKnown) return [];
+    return ['Sun', 'Moon', 'Venus', 'Mars', 'Jupiter', 'Saturn'].filter((k) => k !== 'Moon' || from.timeKnown).map((k) => ({ k, house: houseOf(into, from.pts[k]) }));
   }
   const place = (l) => { const s = signOf(l), deg = norm(l) - s * 30; return { sign: SIGNS[s], deg: Math.floor(deg), min: Math.floor((deg % 1) * 60) }; };
   // annual profection: one sign per year of life, counted from the rising sign
@@ -195,8 +252,9 @@
     if (!a || !b) return null;
     const mid = (x, y) => { const d = norm(y - x); return norm(d > 180 ? x + (d - 360) / 2 : x + d / 2); };
     const pts = {}; for (const k of PLANETS) pts[k] = mid(a.pts[k], b.pts[k]);
-    if (a.timeKnown && b.timeKnown) { pts.Ascendant = mid(a.pts.Ascendant, b.pts.Ascendant); pts.Midheaven = mid(a.pts.Midheaven, b.pts.Midheaven); }
-    return { pts, timeKnown: a.timeKnown && b.timeKnown, moonApprox: !(a.timeKnown && b.timeKnown) };
+    const c = { pts, timeKnown: a.timeKnown && b.timeKnown, moonApprox: !(a.timeKnown && b.timeKnown) };
+    if (c.timeKnown) { pts.Ascendant = mid(a.pts.Ascendant, b.pts.Ascendant); pts.Midheaven = mid(a.pts.Midheaven, b.pts.Midheaven); c.ascSign = signOf(pts.Ascendant); }
+    return c;
   }
   // daily transits to full charts and to the composite; lords of the year rank first
   // targets: [{label:"your" | "Ben's" | 'your composite', chart, lord}]
@@ -221,6 +279,6 @@
     }
     return out.sort((x, y) => x.orb - y.orb);
   }
-  const api = { day, quarters, phaseName, SIGNS, GLYPH, chart, profection, synastry, composite, personal, place, toUTC, angles, RULER, MEANS: MEANS2 };
+  const api = { day, quarters, phaseName, SIGNS, GLYPH, chart, profection, synastry, composite, davison, analyze, luminaries, overlay, dignity, houseOf, personal, place, toUTC, angles, RULER, HOUSE, ORD, MEANS: MEANS2 };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.OurSky = api;
 })(typeof window !== 'undefined' ? window : globalThis);

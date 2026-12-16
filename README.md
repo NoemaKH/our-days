@@ -29,7 +29,7 @@ The app is a cube. Swipe left or right to turn the ring of four, or use the bar 
 - **Our calendar:** the 99 days, progress, and a fern print that develops one leaflet for each day you both cross off.
 - **Together:** a heartbeat to send, a circle to hold and breathe together (both phones on one 10-second cycle), and sealed letters that open on a chosen day.
 - **The sky:** the Moon's phase, planets to look for, eclipses, and transits (labelled as a belief tradition).
-- **Our charts:** birth charts, annual profection years, both charts together, and a composite chart (belief tradition).
+- **Our charts:** a birth chart for each of you with an in-depth reading (sect, chart ruler, elements, each planet's sign, house, dignity and aspects), annual profection years, both charts together (Ptolemy's luminary test, aspects, house overlays), a midpoint composite and a Davison relationship chart. Each claim is cited to the tradition's own texts (Ptolemy, Valens, Lilly, Hand, Davison), and the page also summarises what controlled studies have found (Carlson 1985; Ertel 2009; Dean and Kelly 2003). Belief tradition, not fact.
 - **Keepsake and settings:** a printable book of your days, sharing links, dates and birth details.
 
 ## How it works

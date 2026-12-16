@@ -138,7 +138,17 @@ body.hasbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 .wsign{font:15px system-ui,sans-serif;fill:var(--mute);text-anchor:middle;dominant-baseline:central}
 .wpl{font:600 14px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central}.wpl.wang{font:700 9px Inter,system-ui,sans-serif}
 .wpl.pm{fill:var(--print)}.wpl.pt{fill:var(--gold)}
-.wtick{stroke-width:1}.wtick.pm{stroke:var(--print)}.wtick.pt{stroke:var(--gold)}
+.wtick{stroke-width:1}.wtick.pm{stroke:var(--print)}.wtick.pt{stroke:var(--gold)}.wpl.pc{fill:var(--leaf)}.wtick.pc{stroke:var(--leaf)}
+.deep{margin:16px 0 0}.deep h3{font:500 22px/1.2 "Cormorant Garamond",Georgia,serif;margin:18px 0 6px}
+.deep details{border-top:1px solid var(--soft);padding:2px 0}.deep details:last-of-type{border-bottom:1px solid var(--soft)}
+.deep summary{min-height:48px;display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;list-style:none}.deep summary::-webkit-details-marker{display:none}
+.deep summary::after{content:"+";margin-left:auto;color:var(--leaf);font-size:20px;font-weight:400}.deep details[open] summary::after{content:"−"}
+.deep summary .pg{width:22px;text-align:center;color:var(--print)}.deep summary small{font-weight:400;color:var(--mute)}
+.deep details p{margin:0 0 10px}.deep .cite{font-size:13px;color:var(--mute);font-style:italic}
+.deep .tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--soft);margin-left:4px}
+.deep .tag.good{color:var(--leaf)}.deep .tag.hard{color:var(--oxide)}
+.bars{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:14px;margin:6px 0 10px}.bars i{display:block;height:8px;border-radius:4px;background:var(--print)}
+.srcs{font-size:14px}.srcs li{margin:0 0 8px}.research{background:var(--soft);border-radius:12px;padding:12px 14px;margin:12px 0 0;font-size:14px}.research p{margin:0 0 8px}
 .wasp{stroke:var(--ink);stroke-width:1;opacity:.45}.wasp.tense{stroke-dasharray:3 3}
 .plist{list-style:none;padding:0;margin:14px 0 0;columns:2;column-gap:14px;font-size:15px}.plist li{margin:0 0 6px;break-inside:avoid}.plist .pg{display:inline-block;width:20px;color:var(--print)}
 .year{background:var(--soft);border-radius:12px;padding:12px 14px;margin:14px 0 0}.year p{margin:4px 0 0}.ytitle{font:500 21px/1.25 "Cormorant Garamond",Georgia,serif}
@@ -404,7 +414,7 @@ footer a{color:var(--leaf)}
           <p class="eyebrow">Your charts</p>
           <div class="tabs" id="chartTabs"></div>
           <div id="chartBody"></div>
-          <p class="basis"><b>Belief tradition, cited from its own texts, not established fact.</b> Whole-sign houses and annual profections after Vettius Valens, <i>Anthology</i>; comparing two charts after Ptolemy, <i>Tetrabiblos</i>, Book IV, on marriage; composite charts after Robert Hand, <i>Planets in Composite</i> (1975). Positions computed on this phone with astronomy-engine.</p>
+          <p class="basis"><b>Belief tradition, cited from its own texts, not established fact.</b> These readings are a shared language for reflection, not a forecast or a measure of how well you fit; controlled studies have not found that charts predict personality or compatibility. Sources and research are at the foot of each chart. Positions computed on this phone with astronomy-engine.</p>
         </section>
       </section>
     <section class="face" id="face-base" data-face="base" hidden aria-label="Keepsake and settings" tabindex="-1">

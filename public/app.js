@@ -396,15 +396,92 @@ function wheel(rings, base, lines) {
   });
   return h;
 }
+// ---------- in-depth readings: each claim from the tradition's own texts ----------
+const NOUN = { Sun: 'heart', Moon: 'feelings', Mercury: 'words', Venus: 'love', Mars: 'desire', Jupiter: 'generosity', Saturn: 'commitment', Ascendant: 'way of meeting the world' };
+const THE = (k) => (k === 'Sun' || k === 'Moon' ? 'the ' + k : k), CAP = (t) => t[0].toUpperCase() + t.slice(1);
+const LONG = { Sun: 'the heart, vitality and purpose', Moon: 'feeling, the body, needs and the rhythm of daily life', Mercury: 'the mind, speech and how one learns', Venus: 'love, pleasure, beauty and what feels sweet', Mars: 'desire, drive, courage and anger', Jupiter: 'generosity, faith, growth and good fortune', Saturn: 'commitment, limits, time and endurance' };
+const ELEM_Q = { fire: 'fire, hot and dry: warmth, initiative, courage', earth: 'earth, cold and dry: steadiness, the senses, building', air: 'air, hot and moist: words, ideas, connection', water: 'water, cold and moist: feeling, memory, devotion' };
+const MODE_Q = { cardinal: 'cardinal (Ptolemy\'s "solstitial" or "equinoctial"), a sign that begins things', fixed: 'fixed (Ptolemy\'s "solid"), a sign that holds and endures', mutable: 'mutable (Ptolemy\'s "bicorporeal"), a sign that bends and bridges' };
+const DIG_Q = {
+  domicile: ['at home', 'good', 'It is in its own sign. The tradition reads a planet at home as free to act in its own nature.'],
+  exaltation: ['exalted', 'good', 'It is in its exaltation, the sign where the tradition says it is honoured and shows its best.'],
+  detriment: ['detriment', 'hard', 'It is in its detriment, opposite its own sign. The tradition reads it as working against its grain: still able, but by effort and unusual means.'],
+  fall: ['fall', 'hard', 'It is in its fall, opposite its exaltation. The tradition reads its gifts as slower to be seen or valued.']
+};
+const CITE = {
+  planets: 'Planet natures after Lilly, Christian Astrology (1647), Book I; beneficent and maleficent after Ptolemy, Tetrabiblos I.5.',
+  signs: 'Sign kinds after Ptolemy, Tetrabiblos I.11 and I.18 (the triangles); sign natures (hot, cold, dry, moist) after Lilly, Book I.',
+  dignity: 'Houses of the planets and exaltations after Ptolemy, Tetrabiblos I.17 and I.19; detriment and fall from Lilly\'s table of essential dignities, Book I.',
+  houses: 'Whole-sign places and their topics after Vettius Valens, Anthology (2nd century), and Lilly, Book I.',
+  aspects: 'The five aspects after Ptolemy, Tetrabiblos I.13. Orbs used here: 8° with the Sun or Moon, 6° otherwise.',
+  sect: 'Diurnal and nocturnal planets after Ptolemy, Tetrabiblos I.7; reading the chart by its sect follows Hellenistic practice.',
+  profection: 'Annual profections after Ptolemy, Tetrabiblos IV.10 ("one year to each sign"), counted here from the rising sign, and Vettius Valens, Anthology.'
+};
+function deepReading(c, o) {
+  // o: {pos: "Your" | "Ben's" | "The composite's", kind: 'natal'|'composite'|'davison'}
+  const A = SKY.analyze(c), wrap = document.createElement('div'); wrap.className = 'deep';
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const sec = (title, sumText, paras, cite, open) => {
+    const d = el('details'); if (open) d.open = true; const sm = el('summary'); sm.append(el('span', '', title)); if (sumText) sm.append(el('small', '', sumText)); d.append(sm);
+    for (const t of paras) d.append(typeof t === 'string' ? el('p', '', t) : t); if (cite) d.append(el('p', 'cite', cite)); return d;
+  };
+  const lower = o.pos === 'Your' ? 'your' : o.pos;
+  wrap.append(el('h3', '', 'The reading, in depth'));
+  // the shape of the chart
+  const shape = [];
+  if (A.asc) shape.push(`Rising sign ${A.asc.sign}, ${ELEM_Q[A.asc.elem].split(':')[0]}, ${A.asc.mode}. The 1st place is ${SKY.HOUSE[0]}: how ${lower === 'your' ? 'you meet' : 'this chart meets'} the world.`);
+  if (A.ruler) shape.push(`${A.asc.sign} is ruled by ${THE(A.ruler.k)}, so the tradition calls ${THE(A.ruler.k)} the ruler of the chart. It sits in ${A.ruler.sign}${A.ruler.house ? `, the ${SKY.ORD(A.ruler.house)} place (${SKY.HOUSE[A.ruler.house - 1]})` : ''}${A.ruler.dignity ? `, ${DIG_Q[A.ruler.dignity][0]}` : ''}. Wherever the chart ruler stands is read as where the life of the chart is drawn.`);
+  if (A.sect) shape.push(A.sect === 'day' ? 'A day chart: the Sun was above the horizon. Ptolemy counts the Sun, Jupiter and Saturn as diurnal. In Hellenistic practice the planets of a chart\'s own sect act more at ease, and Mars, out of sect by day, is read as the harder of the two maleficent planets.' : 'A night chart: the Sun was below the horizon. Ptolemy counts the Moon, Venus and Mars as nocturnal. In Hellenistic practice the planets of a chart\'s own sect act more at ease, and Saturn, out of sect by night, is read as the harder of the two maleficent planets.');
+  if (!c.timeKnown) shape.push(o.kind === 'natal' ? 'Without a birth time there is no rising sign, so no chart ruler, houses or sect, and the Moon may be a sign out.' : 'Without both birth times there is no rising sign for this chart, so no chart ruler, houses or sect, and the Moon may be a sign out.');
+  const bars = el('div', 'bars'), mx = Math.max(...Object.values(A.elems));
+  for (const e of ['fire', 'earth', 'air', 'water']) { const n = A.elems[e] || 0, i = el('i'); i.style.width = (n / 7 * 100) + '%'; bars.append(el('span', '', e[0].toUpperCase() + e.slice(1)), i, el('span', '', String(n))); }
+  const lead = Object.keys(A.elems).filter((e) => A.elems[e] === mx), none = ['fire', 'earth', 'air', 'water'].filter((e) => !A.elems[e]);
+  shape.push(bars, `Of the seven planets, most stand in ${lead.join(' and ')} (${lead.map((e) => ELEM_Q[e].split(': ')[1]).join('; ')}).${none.length ? ` None in ${none.join(' or ')}: the tradition reads a missing element as a quality to reach for, often through a partner.` : ''} By mode: ${['cardinal', 'fixed', 'mutable'].map((m) => `${A.modes[m] || 0} ${m}`).join(', ')}.`);
+  wrap.append(sec('The shape of the chart', A.sect ? `${A.sect} chart` : '', shape, [CITE.signs, A.sect ? CITE.sect : ''].join(' '), true));
+  // each planet
+  wrap.append(el('h3', '', 'Planet by planet'));
+  for (const p of A.planets) {
+    const tags = []; const paras = [];
+    paras.push(`${CAP(THE(p.k))} signifies ${LONG[p.k]}. In ${p.sign}: ${ELEM_Q[p.elem]}; ${MODE_Q[p.mode]}.`);
+    if (p.house) paras.push(`It falls in the ${SKY.ORD(p.house)} place: ${SKY.HOUSE[p.house - 1]}. The tradition reads ${p.k === 'Sun' || p.k === 'Moon' ? 'a light' : 'a planet'} here as drawing its matters into that part of life.`);
+    if (p.dignity) paras.push(DIG_Q[p.dignity][2]);
+    if (p.ruler !== p.k) { const rp = A.planets.find((x) => x.k === p.ruler); paras.push(`${p.sign} is ruled by ${THE(p.ruler)}, in ${rp.sign}${rp.house ? ` (${SKY.ORD(rp.house)} place)` : ''}: the tradition says ${THE(p.k)} answers to ${THE(p.ruler)}, so ${LONG[p.k].split(',')[0]} is coloured by ${LONG[p.ruler].split(',')[0]}.`); }
+    const asp = A.aspects.filter((x) => x.a === p.k || x.b === p.k);
+    if (asp.length) paras.push('Aspects: ' + asp.map((x) => `${x.a} ${x.aspect} ${x.b} (${x.orb.toFixed(1)}°), ${LONG[x.a].split(',')[0]} and ${LONG[x.b].split(',')[0]} ${x.verb}`).join('; ') + '.');
+    if (p.k === 'Moon' && (!c.timeKnown || c.moonApprox)) paras.push('Approximate: the Moon moves about 13° a day, so without both birth times its sign may differ.');
+    const sm = `${p.sign}${p.house ? ` · ${SKY.ORD(p.house)}` : ''}`;
+    const d = sec(`${p.k}`, sm, paras, '');
+    d.querySelector('summary').prepend(el('span', 'pg', PG(p.k)));
+    if (p.dignity) { const t = el('span', 'tag ' + DIG_Q[p.dignity][1], DIG_Q[p.dignity][0]); d.querySelector('summary span:not(.pg)').after(t); }
+    wrap.append(d);
+  }
+  const cp = document.createElement('p'); cp.className = 'cite'; cp.textContent = [CITE.planets, CITE.signs, c.timeKnown ? CITE.houses : '', CITE.dignity, CITE.aspects].filter(Boolean).join(' '); wrap.append(cp);
+  return wrap;
+}
+function sourcesBlock() {
+  const d = document.createElement('details'); d.className = 'deep srcwrap';
+  d.innerHTML = `<summary><span>Sources, and what research has found</span></summary>
+<ul class="srcs">
+<li>Ptolemy, <i>Tetrabiblos</i> (2nd century), trans. F. E. Robbins, Loeb Classical Library (1940): I.5 beneficent and maleficent planets; I.7 diurnal and nocturnal planets; I.11 kinds of signs; I.13 the aspects; I.17 the houses of the planets; I.18 the triangles; I.19 exaltations; IV.5 "Of Marriage"; IV.10 "Of the Division of Times".</li>
+<li>Vettius Valens, <i>Anthology</i> (2nd century): whole-sign places, their topics, and annual profections.</li>
+<li>William Lilly, <i>Christian Astrology</i> (1647), Book I: natures of the planets and signs; the table of essential dignities.</li>
+<li>Robert Hand, <i>Planets in Composite</i> (1975): the midpoint composite chart.</li>
+<li>Ronald C. Davison, <i>Synastry: Understanding Human Relations Through Astrology</i> (1977): the relationship chart.</li>
+</ul>
+<div class="research"><p><b>What research has found.</b> In a double-blind test published in <i>Nature</i>, astrologers did not match birth charts to personality profiles better than chance (Carlson, 1985, <i>Nature</i> 318: 419–425). A reanalysis found a marginal above-chance result, too weak to verify astrology but, its author argued, enough to question Carlson's flat negative (Ertel, 2009, <i>Journal of Scientific Exploration</i> 23(2): 125–137). A review of more than forty controlled studies found astrologers performing no better than chance (Dean and Kelly, 2003, <i>Journal of Consciousness Studies</i> 10(6–7): 175–198).</p><p>So these pages read the charts as the tradition reads them, in its own words, as prompts for talking and noticing. They do not predict, and they are not a test of whether you two fit.</p></div>`;
+  return d;
+}
 function renderCharts() {
   const card = $('#chartsCard'); if (!SKY) { card.hidden = true; return; }
   card.hidden = false;
   const ch = charts(), tabs = $('#chartTabs'), have = ['a', 'b'].filter((w) => ch[w]);
-  if (!chartTab || (chartTab !== 'us' && !ch[chartTab])) chartTab = ch[me()] ? me() : have[0] || '';
+  const order = [me(), them()].filter((w) => ch[w]), both = ch.a && ch.b, all = [...order, ...(both ? ['us', 'comp', 'dav'] : [])];
+  if (!all.includes(chartTab)) chartTab = order[0] || '';
   tabs.textContent = '';
-  for (const t of [...have, ...(ch.comp ? ['us'] : [])]) {
+  const TAB = { us: 'Together', comp: 'Composite', dav: 'Davison' };
+  for (const t of all) {
     const b = document.createElement('button'); b.className = 'tab' + (t === chartTab ? ' on' : ''); b.setAttribute('aria-pressed', t === chartTab);
-    b.textContent = t === 'us' ? 'Together' : t === me() ? `${nm(t)} (you)` : nm(t);
+    b.textContent = TAB[t] || (t === me() ? `${nm(t)} (you)` : nm(t));
     b.addEventListener('click', () => { chartTab = t; renderCharts(); }); tabs.append(b);
   }
   const body = $('#chartBody'); body.textContent = '';
@@ -412,35 +489,58 @@ function renderCharts() {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 300 300'); svg.setAttribute('class', 'wheel'); svg.setAttribute('role', 'img');
   if (!have.length) { body.append(el('p', 'beatnote', 'Add birth details in Settings to draw your charts: date, time and place. Each of you can add your own.')); return; }
   const pos = (w) => (w === me() ? 'Your' : `${nm(w)}'s`), fmtP = (l) => { const p = SKY.place(l); return `${p.deg}° ${p.sign}`; };
-  if (chartTab !== 'us') {
+  const plist = (c, approx) => { const ul = el('ul', 'plist'); for (const k of Object.keys(c.pts)) { const li = el('li'); li.append(el('span', 'pg', PG(k)), el('b', '', k), ' ' + fmtP(c.pts[k]) + (k === 'Moon' && approx ? ' (approximate)' : '')); ul.append(li); } return ul; };
+  if (chartTab === 'a' || chartTab === 'b') {
     const c = ch[chartTab];
     svg.innerHTML = wheel([{ pts: c.pts, cls: chartTab === me() ? 'pm' : 'pt' }], c.timeKnown ? c.pts.Ascendant : 0, []);
-    svg.setAttribute('aria-label', `${pos(chartTab)} birth chart`); body.append(svg);
-    const ul = el('ul', 'plist');
-    for (const k of Object.keys(c.pts)) { const li = el('li'); li.append(el('span', 'pg', PG(k)), el('b', '', k), ' ' + fmtP(c.pts[k]) + (k === 'Moon' && !c.timeKnown ? ' (approximate)' : '')); ul.append(li); }
-    body.append(ul);
+    svg.setAttribute('aria-label', `${pos(chartTab)} birth chart`); body.append(svg, plist(c, !c.timeKnown));
     const pf = SKY.profection(c, today);
     if (pf) {
       const f = (d) => d.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
-      const y = el('div', 'year'); y.append(el('p', 'keye', `${pos(chartTab)} year · age ${pf.age}`), el('p', 'ytitle', `${[8, 11, 18].includes(pf.house) ? 'An' : 'A'} ${pf.houseName.replace(' ', '-')} year in ${pf.sign}, ruled by ${pf.lord}`), el('p', '', `The tradition reads the ${pf.houseName} as ${pf.topic}. ${f(pf.from)} to ${f(pf.to)}. When ${pf.lord} is active in the sky, the sky card says so.`));
+      const y = el('div', 'year'); y.append(el('p', 'keye', `${pos(chartTab)} year · age ${pf.age}`), el('p', 'ytitle', `${[8, 11, 18].includes(pf.house) ? 'An' : 'A'} ${pf.houseName.replace(' ', '-')} year in ${pf.sign}, ruled by ${pf.lord}`), el('p', '', `The tradition reads the ${pf.houseName} as ${pf.topic}. ${f(pf.from)} to ${f(pf.to)}. ${pf.lord}, lord of the year, is read as the planet whose condition in the chart and movements in the sky colour the whole year; when it is active, the sky card says so.`), el('p', 'cite', CITE.profection));
+      const lp = SKY.analyze(c).planets.find((x) => x.k === pf.lord);
+      if (lp) y.insertBefore(el('p', '', `In the birth chart ${pf.lord} stands in ${lp.sign}${lp.house ? `, the ${SKY.ORD(lp.house)} place (${SKY.HOUSE[lp.house - 1]})` : ''}${lp.dignity ? `, ${DIG_Q[lp.dignity][0]}` : ''}: so this year's matters run through there too.`), y.lastChild);
       body.append(y);
     } else body.append(el('p', 'beatnote', 'Without a birth time there is no rising sign, so no houses or profection year. The Moon is approximate.'));
-  } else {
-    const syn = SKY.synastry(ch[me()] || ch.a, ch[them()] || ch.b).slice(0, 6), A0 = ch[me()] || ch.a, B0 = ch[them()] || ch.b;
+    body.append(deepReading(c, { pos: pos(chartTab), kind: 'natal' }));
+  } else if (chartTab === 'us') {
+    const A0 = ch[me()], B0 = ch[them()], T = nm(them()), all = SKY.synastry(A0, B0), syn = all.slice(0, 10);
     const tense = (a) => a === 'square' || a === 'opposite';
-    svg.innerHTML = wheel([{ pts: A0.pts, cls: 'pm' }, { pts: B0.pts, cls: 'pt' }], A0.timeKnown ? A0.pts.Ascendant : 0, syn.map((x) => [A0.pts[x.a], B0.pts[x.b], tense(x.aspect) ? 'tense' : 'flow']));
+    svg.innerHTML = wheel([{ pts: A0.pts, cls: 'pm' }, { pts: B0.pts, cls: 'pt' }], A0.timeKnown ? A0.pts.Ascendant : 0, syn.slice(0, 6).map((x) => [A0.pts[x.a], B0.pts[x.b], tense(x.aspect) ? 'tense' : 'flow']));
     svg.setAttribute('aria-label', 'Both charts together, with the closest aspects between them drawn across the centre'); body.append(svg);
     body.append(el('p', 'key', ''));
-    body.lastChild.innerHTML = '<i style="background:var(--print)"></i>you, inside <i style="background:var(--gold)"></i>them, outside · lines: solid flows, dashed asks for effort';
-    body.append(el('p', 'skyh', 'Where your charts meet'));
-    for (const x of syn) {
-      const d = el('div', 'tr'); d.append(el('b', '', `Your ${x.a} ${x.aspect} ${nm(them())}'s ${x.b}`), el('p', '', `The tradition reads this as your ${SKY.MEANS[x.a].replace(/^the /, '')} and ${nm(them())}'s ${SKY.MEANS[x.b].replace(/^the /, '')} ${x.verb}.`), el('p', 'inv', x.invite)); body.append(d);
-    }
-    const cp = ch.comp, cs = SKY.place(cp.pts.Sun).sign, el2 = SKY.SIGNS.indexOf(cs) % 4;
-    const ELEM = ['fire: warmth, courage and play', 'earth: steadiness, building and the senses', 'air: conversation, ideas and friendship', 'water: feeling, devotion and depth'];
-    body.append(el('p', 'skyh', 'The chart you make together'));
-    body.append(el('p', '', `Composite Sun in ${cs}, Moon in ${SKY.place(cp.pts.Moon).sign}${cp.moonApprox ? ' (approximate)' : ''}, Venus in ${SKY.place(cp.pts.Venus).sign}, Mars in ${SKY.place(cp.pts.Mars).sign}${cp.timeKnown ? `, ${SKY.place(cp.pts.Ascendant).sign} rising` : ''}. The composite Sun is read as the relationship's centre; in ${ELEM[el2]}.`));
+    body.lastChild.innerHTML = '<i style="background:var(--print)"></i>you, inside <i style="background:var(--gold)"></i>them, outside · lines: the six closest; solid flows, dashed asks for effort';
+    const deep = el('div', 'deep');
+    // Ptolemy IV.5
+    const L = SKY.luminaries(A0, B0), good = L.filter((x) => x.kind === 'trine' || x.kind === 'sextile');
+    const lp = [`Ptolemy's chapter on marriage gives one test between two charts: "Marriages for the most part are lasting when in both the genitures the luminaries happen to be in harmonious aspect", that is, trine or sextile by sign, "even more when the husband's moon is in such aspect with the wife's sun." Here both directions are shown.`];
+    const ul = el('ul', 'srcs'); for (const x of L) { const li = el('li'); li.append(el('b', '', `Your ${x.a} and ${T}'s ${x.b}: `), `${x.kind}${x.approx ? ' (approximate)' : ''}${x.kind === 'trine' || x.kind === 'sextile' ? ', harmonious in Ptolemy\'s sense' : ''}`); ul.append(li); }
+    lp.push(ul, good.length ? `${['', 'One', 'Two', 'Three', 'All four'][good.length]} of the four pairs ${good.length === 1 ? 'meets' : 'meet'} Ptolemy's test${good.some((x) => x.a !== x.b) ? ', including a Sun with a Moon, the pairing he weighs most' : ''}.` : 'None of the four pairs meets his test by sign; he wrote of it as one sign among many, and other contacts below carry the conversation.');
+    const S = (t, sm, paras, cite, open) => { const d = el('details'); if (open) d.open = true; const s = el('summary'); s.append(el('span', '', t)); if (sm) s.append(el('small', '', sm)); d.append(s); for (const p of paras) d.append(typeof p === 'string' ? el('p', '', p) : p); if (cite) d.append(el('p', 'cite', cite)); return d; };
+    deep.append(el('h3', '', 'Where your charts meet'), S('Your Sun and Moon, and ' + T + '\'s', `${good.length} of 4 in harmony`, lp, 'Ptolemy, Tetrabiblos IV.5, "Of Marriage", trans. Robbins (1940).', true));
+    // aspects
+    const seenInv = new Set();
+    const ap = syn.map((x) => { const d = el('div', 'tr'); d.append(el('b', '', `Your ${x.a} ${x.aspect} ${T}'s ${x.b} (${x.orb.toFixed(1)}°)`), el('p', '', `The tradition reads this as your ${NOUN[x.a]} and ${T}'s ${NOUN[x.b]} ${x.verb}.`)); if (!seenInv.has(x.aspect)) { seenInv.add(x.aspect); d.append(el('p', 'inv', x.invite)); } return d; });
+    deep.append(S('The aspects between you', `${syn.filter((x) => !tense(x.aspect)).length} flowing, ${syn.filter((x) => tense(x.aspect)).length} asking for effort`, ap, CITE.aspects.replace('8° with the Sun or Moon, 6° otherwise', '6° with the Sun or Moon, 5° with the Ascendant, 4° otherwise; contacts between the Sun, Moon, Venus, Mars and Ascendant rank first'), true));
+    // overlays
+    const ov = (from, into, fromName, intoName) => SKY.overlay(from, into).map((x) => `${fromName} ${x.k} falls in ${intoName} ${SKY.ORD(x.house)} place (${SKY.HOUSE[x.house - 1]}).`);
+    const o1 = ov(B0, A0, `${T}'s`, 'your'), o2 = ov(A0, B0, 'Your', `${T}'s`);
+    if (o1.length || o2.length) deep.append(S('Each in the other\'s houses', 'where you land in each other\'s lives', [...o1, ...o2, 'The tradition reads a partner\'s planet in your house as that partner bringing their nature into that part of your life.'], CITE.houses));
+    else deep.append(S('Each in the other\'s houses', 'needs both birth times', ['Houses need a birth time for the person whose houses they are.'], ''));
+    // elements
+    const eA = SKY.analyze(A0).elems, eB = SKY.analyze(B0).elems, top = (e) => Object.keys(e).sort((x, y) => e[y] - e[x])[0];
+    deep.append(S('Your elements side by side', `${top(eA)} and ${top(eB)}`, [`Your planets lean to ${top(eA)}; ${T}'s to ${top(eB)}. ${top(eA) === top(eB) ? 'The same element: the tradition reads this as an easy, shared temperament.' : ['fire', 'air'].includes(top(eA)) === ['fire', 'air'].includes(top(eB)) ? 'Fire and air feed each other in the tradition (both hot); so do earth and water (both cold).' : 'One hot, one cold, in the tradition\'s terms: complementary, each holding what the other has less of.'}`], CITE.signs));
+    body.append(deep);
+  } else {
+    const isComp = chartTab === 'comp', c = isComp ? ch.comp : (ch.dav = ch.dav || SKY.davison(ch.a, ch.b));
+    svg.innerHTML = wheel([{ pts: c.pts, cls: 'pc' }], c.timeKnown ? c.pts.Ascendant : 0, []);
+    svg.setAttribute('aria-label', isComp ? 'Your composite chart' : 'Your Davison relationship chart'); body.append(svg, plist(c, c.moonApprox));
+    const intro = el('div', 'year');
+    if (isComp) intro.append(el('p', 'keye', 'The chart you make together'), el('p', 'ytitle', `Composite Sun in ${SKY.place(c.pts.Sun).sign}${c.timeKnown ? `, ${SKY.place(c.pts.Ascendant).sign} rising` : ''}`), el('p', '', 'Each point is the midpoint of your two positions, along the shorter arc. It is not a moment in the sky: Hand reads it as the chart of the relationship itself, a third thing that belongs to neither of you alone. The composite Sun is its centre, the Moon its emotional life, Venus and Mars how it loves and wants.'), el('p', 'cite', 'Robert Hand, Planets in Composite (1975). Rising sign and houses need both birth times.'));
+    else intro.append(el('p', 'keye', 'The relationship chart'), el('p', 'ytitle', `${c.t.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}, near ${Math.abs(c.lat).toFixed(1)}° ${c.lat >= 0 ? 'N' : 'S'}, ${Math.abs(c.lon).toFixed(1)}° ${c.lon >= 0 ? 'E' : 'W'}`), el('p', '', 'Davison\'s method takes the moment halfway between your two births and the place halfway between your birthplaces, and casts a real chart for it: a sky that actually happened. Here the place is the midpoint on the shorter way round the globe; Davison\'s later "corrected" form, which adjusts the time to the midpoint of your Midheavens, is not used.'), el('p', 'cite', 'Ronald C. Davison, Synastry: Understanding Human Relations Through Astrology (1977).'));
+    body.append(intro, deepReading(c, { pos: isComp ? 'The composite\'s' : 'The Davison chart\'s', kind: chartTab }));
   }
+  body.append(sourcesBlock());
 }
 
 // ---------- birth details form ----------

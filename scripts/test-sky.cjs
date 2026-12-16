@@ -38,5 +38,18 @@ let f = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (
   const same = S.synastry(c, c); ok(same.length && same[0].orb < 1e-9 && same[0].aspect === 'conjunct', 'a chart against itself is all exact conjunctions');
   const cp = S.composite({ pts: { Sun: 350, Moon: 0, Mercury: 0, Venus: 0, Mars: 0, Jupiter: 0, Saturn: 0 }, timeKnown: false }, { pts: { Sun: 10, Moon: 0, Mercury: 0, Venus: 0, Mars: 0, Jupiter: 0, Saturn: 0 }, timeKnown: false });
   ok(Math.abs(cp.pts.Sun) < 1e-9 || Math.abs(cp.pts.Sun - 360) < 1e-9, 'composite takes the shorter-arc midpoint (350° and 10° -> 0°)');
+  // the tradition's grammar (Ptolemy I.17 houses, I.19 exaltations; detriment and fall are the opposite signs)
+  const dg = (k, sign) => S.dignity(k, S.SIGNS.indexOf(sign) * 30 + 15);
+  ok(dg('Venus', 'Taurus') === 'domicile' && dg('Venus', 'Pisces') === 'exaltation' && dg('Venus', 'Scorpio') === 'detriment' && dg('Venus', 'Virgo') === 'fall' && dg('Venus', 'Leo') === null, 'Venus: home in Taurus, exalted in Pisces, detriment Scorpio, fall Virgo');
+  ok(dg('Saturn', 'Aquarius') === 'domicile' && dg('Saturn', 'Libra') === 'exaltation' && dg('Saturn', 'Aries') === 'fall' && dg('Sun', 'Aquarius') === 'detriment', 'Saturn and the Sun read right');
+  // sect: a noon birth is a day chart, a midnight birth a night chart
+  const dayC = S.chart({ date: '1990-07-04', time: '12:00', place: { lat: 44.48, lon: -73.21, tz: 'America/New_York' } }), nightC = S.chart({ date: '1990-07-04', time: '00:30', place: { lat: 44.48, lon: -73.21, tz: 'America/New_York' } });
+  ok(S.analyze(dayC).sect === 'day' && S.analyze(nightC).sect === 'night', 'sect: noon birth is a day chart, half past midnight a night chart');
+  ok(S.analyze(dayC).planets.find((p) => p.k === 'Sun').house === S.houseOf(dayC, dayC.pts.Sun) && [9, 10, 11].includes(S.houseOf(dayC, dayC.pts.Sun)), 'a noon Sun sits high, in a 9th-11th whole-sign house');
+  // Davison: halfway in time and on the shorter arc in space
+  const dv = S.davison(dayC, Object.assign({}, nightC, { lon: 170 }));
+  ok(Math.abs(dv.t - (dayC.t.getTime() + nightC.t.getTime()) / 2) < 1 && Math.abs(dv.lon - (-131.605)) < 0.01 && Math.abs(dv.lat - 44.48) < 1e-9, 'Davison takes the midpoint in time and the shorter-arc midpoint in longitude');
+  const l = S.luminaries({ pts: { Sun: 15, Moon: 135 }, timeKnown: true }, { pts: { Sun: 255, Moon: 75 }, timeKnown: true });
+  ok(l.find((x) => x.a === 'Sun' && x.b === 'Sun').kind === 'trine' && l.find((x) => x.a === 'Sun' && x.b === 'Moon').kind === 'sextile' && l.find((x) => x.a === 'Moon' && x.b === 'Moon').kind === 'sextile', 'Ptolemy IV.5 luminary test counts aspects by sign');
   console.log(f ? `${f} FAILED` : 'all passed'); process.exit(f ? 1 : 0);
 })();
