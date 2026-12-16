@@ -8,7 +8,7 @@ const steps = `(async()=>{const R={};const $=s=>document.querySelector(s);const 
 try{
 const n=new Date(),tk=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');
 R.setupShown=!$('#setup').hidden;
-$('#nA').value='Ada';$('#nB').value='Ben';$('#start').value=tk;$('#anni').value=tk;
+$('#nA').value='Ada';$('#nB').value='Ben';$('#start').value=tk;$('#anni').value=tk;const b5=new Date(n.getFullYear(),n.getMonth(),n.getDate()+5);$('#bdB').value=b5.getFullYear()+'-'+String(b5.getMonth()+1).padStart(2,'0')+'-'+String(b5.getDate()).padStart(2,'0');
 $('#setupForm').requestSubmit();for(let i=0;i<40&&$('#invite').hidden;i++)await wait(100);
 R.invite=$('#invLink').value.replace(location.origin,'');const code=R.invite.replace('/#join-','');
 await fetch('/api/couple',{method:'POST',headers:{'content-type':'application/json','x-couple':code},body:JSON.stringify({action:'mark',day:tk,who:'b',dir:'a',path:'10,10 50,50 90,90',note:'from ben'})});
@@ -22,6 +22,10 @@ stroke(90,10,10,90);await wait(400);R.toast=$('#toast').textContent;R.both=!!doc
 $('#note').value='from ada';$('#note').dispatchEvent(new Event('blur'));await wait(600);
 const st=await (await fetch('/api/couple',{headers:{'x-couple':code}})).json();R.server=st.marks.map(m=>m.who+':'+m.dir+':'+m.note).sort().join(' / ');
 R.progress=$('#progt').textContent;R.stats=[$('#sTog').textContent,$('#sStreak').textContent,$('#sLeft').textContent].join(',');
+R.nextBefore=$('#next').textContent;
+location.hash='#join-'+code;await wait(900);R.ownInviteToast=$('#toast').textContent;R.whoAfterOwnInvite=JSON.parse(localStorage.getItem('ourdays.couple')).who;R.nextAfter=$('#next').textContent;R.joinShown=!$('#join').hidden;
+$('#whoB').checked=true;$('#whoB').dispatchEvent(new Event('change'));await wait(600);R.nextAsB=$('#next').textContent;
+$('#whoA').checked=true;$('#whoA').dispatchEvent(new Event('change'));await wait(600);R.whoBack=JSON.parse(localStorage.getItem('ourdays.couple')).who;
 R.pageWide=document.documentElement.scrollWidth>document.documentElement.clientWidth;R.vw=innerWidth;
 }catch(e){R.error=String(e&&e.stack||e)}
 const p=document.createElement('pre');p.id='__r';p.hidden=true;p.textContent=JSON.stringify(R);document.body.append(p);if(parent!==window)parent.postMessage(JSON.stringify(R),'*');})();`;
@@ -49,7 +53,11 @@ const checks = [
   [/waiting/.test(R.veiled || ''), 'quote veiled until opened'], [R.quote && R.quote.length > 10 && R.cite, 'quote and citation shown'],
   [/opens when you draw/.test(R.lockedNote || ''), 'their reflection locked before drawing'], [/They drew that way/.test(R.wrongDir || ''), 'same-direction stroke refused'],
   [/made an X/.test(R.toast || ''), 'completing the X celebrates'], [R.both, 'calendar cell shows both lines'], [/from ben/.test(R.theirNote || ''), 'their reflection unlocks after drawing'],
-  [R.server === 'a:b:from ada / b:a:from ben', 'server has both lines and both reflections'], [!R.pageWide, 'no sideways scroll'], [!R.error, 'no script error']
+  [R.server === 'a:b:from ada / b:a:from ben', 'server has both lines and both reflections'], [/5 days until Ben's birthday/.test(R.nextBefore || ''), "countdown names Ben's birthday on Ada's phone"],
+  [R.whoAfterOwnInvite === 'a' && !R.joinShown && /stays yours/.test(R.ownInviteToast || ''), 'opening your own invite keeps this phone yours'],
+  [/Ben's birthday/.test(R.nextAfter || ''), 'countdown unchanged after opening own invite'],
+  [/your birthday/.test(R.nextAsB || '') && R.whoBack === 'a', 'phone-owner switch works both ways'],
+  [!R.pageWide, 'no sideways scroll'], [!R.error, 'no script error']
 ];
 let f = 0; for (const [ok, label] of checks) { console.log((ok ? 'PASS ' : 'FAIL ') + label); if (!ok) f++; }
 process.exit(f ? 1 : 0);

@@ -95,6 +95,7 @@ blockquote.lock{color:var(--mute);font-style:italic;font-size:23px}
 .link{display:block;margin:6px auto 0;min-height:44px;padding:0 14px;border:0;background:none;color:var(--leaf);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 label{display:block;font-weight:700;font-size:14px;margin:16px 0 6px}
 label small{font-weight:400;color:var(--mute)}
+.who{border:1px solid var(--soft);border-radius:12px;padding:6px 14px 12px;margin:16px 0 0}.who legend{font-weight:700;font-size:14px;padding:0 6px}.who label{display:flex;align-items:center;gap:10px;font-weight:400;font-size:16px;margin:10px 0 0}.who input{accent-color:var(--leaf);width:20px;height:20px;margin:0}
 textarea,input{width:100%;font:16px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--soft);border-radius:12px;padding:12px 14px;min-height:48px}
 textarea{min-height:96px;resize:vertical}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -231,6 +232,11 @@ footer a{color:var(--leaf)}
         <label for="setMe">Link for your own other devices</label>
         <div class="copyrow"><input id="setMe" readonly><button id="copySetMe">Copy</button></div>
       </div>
+      <fieldset id="whoBox" class="who">
+        <legend>This phone belongs to</legend>
+        <label><input type="radio" name="who" id="whoA"> <span id="whoAName">Partner A</span></label>
+        <label><input type="radio" name="who" id="whoB"> <span id="whoBName">Partner B</span></label>
+      </fieldset>
       <form id="editForm">
         <div class="two">
           <div><label for="eMe">Your name</label><input id="eMe" maxlength="40"></div>

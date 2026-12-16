@@ -87,7 +87,7 @@ function renderHeader() {
   else { const b = document.createElement('b'); b.textContent = `Day ${n}`; dl.append(b, ' of 99'); }
   // next special day within the journey
   let nx = null;
-  for (let i = 0; i <= 400 && settings; i++) { const d = new Date(today); d.setDate(d.getDate() + i); const sp = specialOf(key(d)); if (sp) { nx = { i, sp }; break; } }
+  for (let i = 1; i <= 400 && settings; i++) { const d = new Date(today); d.setDate(d.getDate() + i); const sp = specialOf(key(d)); if (sp) { nx = { i, sp }; break; } }
   const ne = $('#next');
   if (nx && nx.i > 0) { ne.hidden = false; const what = nx.sp.kind === 'anniversary' ? 'your anniversary' : (nx.sp.who === me() ? 'your birthday' : `${nm(nx.sp.who)}'s birthday`); ne.textContent = `${nx.i} ${nx.i === 1 ? 'day' : 'days'} until ${what}.`; }
   else ne.hidden = true;
@@ -175,6 +175,8 @@ function renderNotes() {
 function renderSettings() {
   $('#shareBox').hidden = !!couple.local;
   if (!couple.local) { $('#setInv').value = inviteUrl(); $('#setMe').value = meUrl(); $('#setInvName').textContent = nm(them()); }
+  $('#whoBox').hidden = !!couple.local; $('#whoAName').textContent = settings.names.a || 'Partner A'; $('#whoBName').textContent = settings.names.b || 'Partner B';
+  $('#whoA').checked = me() === 'a'; $('#whoB').checked = me() === 'b';
   if (document.activeElement && document.activeElement.closest('#editForm')) return;
   const md = (who, kind) => { const d = (settings.dates || []).find((x) => x.kind === kind && (kind === 'anniversary' || x.who === who)); return d ? `${today.getFullYear()}-${d.md}` : ''; };
   $('#eMe').value = settings.names[me()] || ''; $('#eThem').value = settings.names[them()] || '';
@@ -312,6 +314,12 @@ $('#editForm').addEventListener('submit', async (e) => {
   settings = s; document.activeElement.blur(); render(); toast('Saved.');
   if (couple.local) saveLocal(); else api('POST', { action: 'settings', settings: s }).catch(() => toast('That didn\'t save. Try again.'));
 });
+$('#whoA').addEventListener('change', () => setWho('a'));
+$('#whoB').addEventListener('change', () => setWho('b'));
+function setWho(w) {
+  if (!couple || couple.local || w === me()) return;
+  couple = { ...couple, who: w }; store.set(LS_C, couple); start(); toast(`This phone now draws as ${nm(w)}.`);
+}
 $('#leave').addEventListener('click', () => {
   if (!$('#leave').dataset.sure) { $('#leave').dataset.sure = '1'; $('#leave').textContent = 'Tap again to disconnect this device. Your calendar stays online.'; return; }
   store.del(LS_C); couple = null; clearInterval(pollT); location.hash = ''; location.reload();
@@ -323,7 +331,14 @@ async function handleHash() {
   if (!j && !m) return false;
   history.replaceState(null, '', location.pathname);
   const code = j ? j[1] : m[2], who = j ? 'b' : m[1];
-  const prev = couple; couple = { code, who };
+  const prev = couple;
+  // Opening your own invite link on a phone already in this calendar must not turn it into your partner's phone.
+  if (j && prev && !prev.local && prev.code === code) {
+    await start();
+    toast(prev.who === 'a' ? `That's the invite for ${nm('b')}. Send it to them; this phone stays yours.` : 'This phone is already in your calendar.');
+    return true;
+  }
+  couple = { code, who };
   try {
     const st = await api('GET'); absorb(st);
     $('#joinTitle').textContent = j ? `Join ${st.settings.names.a || 'your person'}'s calendar` : 'Add this device';
