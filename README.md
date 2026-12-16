@@ -21,10 +21,21 @@ Birthdays and an anniversary get their own quote, prompt and media. Your partner
 | Classic text | A primary text: scripture, sutra, tantra, philosophy, poetry. Cited by work and, where known, verse. |
 | Belief tradition | A system cited from its own founding texts (Theosophy and the Akashic records, the chakra system, qi, Reiki). Offered as a lens, not as established fact. |
 
+## The six faces
+
+The app is a cube. Swipe left or right to turn the ring of four, or use the bar along the bottom; tap the cube in the header to see all six.
+
+- **The day:** the day's quote (sealed until opened), a journal prompt, a piece of media, the drawing pad, your reflection and one line of appreciation.
+- **Our calendar:** the 99 days, progress, and a fern print that develops one leaflet for each day you both cross off.
+- **Together:** a heartbeat to send, a circle to hold and breathe together (both phones on one 10-second cycle), and sealed letters that open on a chosen day.
+- **The sky:** the Moon's phase, planets to look for, eclipses, and transits (labelled as a belief tradition).
+- **Our charts:** birth charts, annual profection years, both charts together, and a composite chart (belief tradition).
+- **Keepsake and settings:** a printable book of your days, sharing links, dates and birth details.
+
 ## How it works
 
 - **No accounts.** Creating a calendar makes a random 32-character code. The creator gets an invite link (`/#join-<code>`) to send their partner. Anyone holding that link can join as the partner, so it is sent to one person only.
-- **What is stored:** the two first names you enter, day one, the month and day of birthdays and an anniversary, each stroke you draw (up to 40 points), and your reflections. Only a SHA-256 hash of the code is stored, and the code travels in a request header, never in a URL query.
+- **What is stored:** the two first names you enter, day one, the month and day of birthdays and an anniversary, optional birth details for the charts (date, time, and a place rounded to about a kilometre), each stroke you draw (up to 40 points) and how long it took, reflections, appreciations, sealed letters (the server returns a letter's text to nobody, the writer included, before its day), and the time of the last heartbeat. Only a SHA-256 hash of the code is stored, and the code travels in a request header, never in a URL query.
 - **Where:** Postgres (Neon). Without a database the app still works, saving to one phone only.
 - **Front end:** plain HTML, CSS and JavaScript in `public/`. No framework and no build step for the app itself.
 

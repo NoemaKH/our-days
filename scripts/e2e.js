@@ -39,10 +39,14 @@ R.tabs=[...document.querySelectorAll('#chartTabs .tab')].map(b=>b.textContent).j
 [...document.querySelectorAll('#chartTabs .tab')].find(b=>/Ben/.test(b.textContent)).click();await wait(100);R.benNoTime=/no rising sign/.test($('#chartBody').textContent);${process.env.STOPAT==='chartben'?"throw 'stop';":''}
 R.skyHasPersonal=[...document.querySelectorAll('#transits .tr b')].map(b=>b.textContent).join('|');
 $('#settings').open=true;const bp=document.querySelector('#birthPeople .bplace');bp.focus();bp.value='Burl';bp.dispatchEvent(new Event('input'));await wait(1500);R.cityHits=[...document.querySelectorAll('#birthPeople .bopt')].map(b=>b.textContent).slice(0,8).join('|');bp.blur();$('#settings').open=false;}
+$('#facebar [data-go="sky"]').click();await wait(800);R.skyFace=!$('#face-sky').hidden&&$('#face-calendar').hidden&&$('#cubeName').textContent==='The sky';
+$('#cubeBtn').click();await wait(100);${process.env.STOPAT==='overview'?"throw 'stop';":''}R.ovCards=document.querySelectorAll('#overview .ovcard').length;R.ovSums=[...document.querySelectorAll('#overview .ovsum')].filter(x=>x.textContent.trim()).length;R.ovCur=(document.querySelector('#overview .ovcard.cur')||{}).dataset;R.ovCur=R.ovCur&&R.ovCur.go;
+document.querySelector('#overview .ovcard[data-go="charts"]').click();await wait(800);R.chartsFace=!$('#face-charts').hidden&&$('#overview').hidden;
+$('#facebar [data-go="day"]').click();await wait(800);R.backDay=!$('#face-day').hidden&&document.querySelectorAll('.face:not([hidden])').length===1;
 window.print=()=>{R.printed=true};$('#keepOpen').click();await wait(200);${process.env.STOPAT==='keep'?"throw 'stop';":''}R.keepShown=!$('#keepsake').hidden&&$('#app').hidden;R.keepCells=document.querySelectorAll('.kcell').length;R.keepBoth=document.querySelectorAll('.kcell.both').length;R.keepText=$('#keepBody').textContent;R.kpos=[scrollY,$('.kcover').getBoundingClientRect().top,$('.kcover').offsetHeight,$('.ksheet').offsetHeight,$('#keepBody').offsetHeight,document.documentElement.scrollHeight,innerHeight].join(',');R.kfern=$('.kfern').getBoundingClientRect().height;
 $('#keepPrint').click();$('#keepBack').click();await wait(100);R.keepBack=!$('#app').hidden&&$('#keepsake').hidden;}
 
-R.printAfter=$('#printt').textContent;R.pin1=$('#pinnae').children[0].classList.contains('on');R.pin2=$('#pinnae').children[1].classList.contains('on');R.printLabel=$('#print').getAttribute('aria-label');
+R.pinBeforeTurn=$('#pinnae').children[0].classList.contains('on');$('#facebar [data-go="calendar"]').click();await wait(800);R.calShown=!$('#face-calendar').hidden&&$('#face-day').hidden&&$('#facebar [data-go="calendar"]').getAttribute('aria-current')==='true';R.printAfter=$('#printt').textContent;R.pin1=$('#pinnae').children[0].classList.contains('on');R.pin2=$('#pinnae').children[1].classList.contains('on');R.printLabel=$('#print').getAttribute('aria-label');
 const post=(b)=>fetch('/api/couple',{method:'POST',headers:{'content-type':'application/json','x-couple':code},body:JSON.stringify(b)});
 await post({action:'touch',who:'b'});document.dispatchEvent(new Event('visibilitychange'));await wait(500);R.beatToast=$('#toast').textContent;R.glow=$('#glow').classList.contains('on');
 $('#beat').click();await wait(400);R.sentToast=$('#toast').textContent;
@@ -89,6 +93,8 @@ const checks = [
   [/your birthday/.test(R.nextAsB || '') && R.whoBack === 'a', 'phone-owner switch works both ways'],
   [R.sky && /The sky tonight/.test(R.skyWhen || '') && /moon|quarter|crescent|gibbous/i.test(R.moonName || '') && /% lit · Moon in /.test(R.moonSub || '') && /^Moon in /.test(R.transit1 || '') && R.moonPath > 50, 'sky card shows the moon, its sign and transits'],
   [R.mq >= 1, 'new or full moon marked on the calendar'],
+  [R.calShown && !R.pinBeforeTurn, 'turning to the calendar face; the leaflet waits until you can see it develop'],
+  [R.skyFace && R.ovCards === 6 && R.ovSums === 6 && R.ovCur === 'sky' && R.chartsFace && R.backDay, 'cube: bar turns faces, overview shows six live cards, one face at a time'],
   [R.seal && R.reveal && R.sealGone, "today's words unfold from a seal"],
   [R.inkDef && R.inkOn, 'strokes drawn with the ink filter'],
   [R.breathHeld && /^Together/.test(R.breathStatus || ''), 'breathing together when both hold (the pulse itself needs animation frames; checked by eye)'],

@@ -216,7 +216,7 @@ function renderSettings() {
   $('#eStart').value = settings.start; $('#eBdThem').value = md(them(), 'birthday'); $('#eBdMe').value = md(me(), 'birthday'); $('#eAnni').value = md('', 'anniversary');
 }
 
-function render() { renderHeader(); renderGrid(); renderContent(); renderSettings(); renderPrint(); renderBeat(); renderThanks(); renderLetters(); renderCharts(); renderBirthForm(); }
+function render() { renderHeader(); renderGrid(); renderContent(); renderSettings(); renderPrint(); renderBeat(); renderThanks(); renderLetters(); renderCharts(); renderBirthForm(); if (typeof renderDots === 'function' && settings) renderDots(); }
 
 function showSync() {
   const s = $('#sync'); s.hidden = false;
@@ -298,11 +298,11 @@ $('#note').addEventListener('input', () => { clearTimeout(noteT); noteT = setTim
 $('#note').addEventListener('blur', () => { clearTimeout(noteT); saveNote(); });
 
 // ---------- navigation ----------
-function select(k) {
+function select(k, quiet) {
   const go = () => { sel = k; const d = parse(k); view = new Date(d.getFullYear(), d.getMonth(), 1); pts = null; render(); };
-  if (document.startViewTransition && !calm.matches && k !== sel) document.startViewTransition(go); else go();
+  if (document.startViewTransition && !calm.matches && k !== sel && !quiet) document.startViewTransition(go); else go();
 }
-$('#grid').addEventListener('click', (e) => { const b = e.target.closest('.day'); if (!b || b.disabled) return; select(b.dataset.k); });
+$('#grid').addEventListener('click', (e) => { const b = e.target.closest('.day'); if (!b || b.disabled) return; select(b.dataset.k, true); turn('day'); });
 $('#prev').addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() - 1, 1); renderGrid(); });
 $('#next2').addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); renderGrid(); });
 $('#open').addEventListener('click', () => {
@@ -522,7 +522,9 @@ function renderPrint() {
   if (!printBuilt) buildPrint();
   const s = parse(settings.start); let tog = 0;
   const pins = $('#pinnae').children;
-  for (let i = 0; i < 99; i++) { const d = new Date(s); d.setDate(d.getDate() + i); const k = key(d), on = mine(k) && theirs(k); if (on) tog++; pins[i].classList.toggle('on', on); }
+  // a leaflet that develops while the calendar face is out of view waits, so you see it develop when you turn to it
+  const seen = !$('#face-calendar').hidden && !$('#app').hidden, live = $('#print').classList.contains('live');
+  for (let i = 0; i < 99; i++) { const d = new Date(s); d.setDate(d.getDate() + i); const k = key(d), on = mine(k) && theirs(k); if (on) tog++; if (on && !seen && live && !pins[i].classList.contains('on')) continue; pins[i].classList.toggle('on', on); }
   $('#wash').setAttribute('opacity', (0.3 * (1 - tog / 99)).toFixed(3));
   $('#print').setAttribute('aria-label', `A fern print: ${tog} of 99 leaflets developed, one for each day you both crossed off.`);
   $('#printt').textContent = `${tog} / 99 days crossed off together`;
@@ -545,7 +547,7 @@ function arrive(t, kind) {
   if (kind === 'breathe' && Date.now() - t < 90000) {
     const g = $('#glow'); g.classList.remove('on'); void g.offsetWidth; g.classList.add('on'); setTimeout(() => g.classList.remove('on'), 3200);
     buzz([30, 120, 40]); $('#breath').classList.add('invite'); setTimeout(() => $('#breath').classList.remove('invite'), 60000);
-    toast(`${nm(them())} is holding the breath circle. Hold it with them.`); return;
+    toast(`${nm(them())} is holding the breath circle. Turn to Together to hold it with them.`); renderDots(); return;
   }
   const g = $('#glow'); g.classList.remove('on'); void g.offsetWidth; g.classList.add('on');
   setTimeout(() => g.classList.remove('on'), 3200);
@@ -676,11 +678,11 @@ function openKeepsake() {
     K.append(day);
   }
   const foot = el('p', 'kfoot', 'Made with Our days, by Ousios with Claude. Your words are yours; the quotes belong to their authors.'); K.append(foot);
-  $('#app').hidden = true; $('#keepsake').hidden = false; scrollTo(0, 0);
+  $('#app').hidden = true; $('#facebar').hidden = true; $('#keepsake').hidden = false; scrollTo(0, 0);
 }
 $('#keepOpen').addEventListener('click', openKeepsake);
 $('#keepPrint').addEventListener('click', () => window.print());
-$('#keepBack').addEventListener('click', () => { $('#keepsake').hidden = true; $('#app').hidden = false; $('#keepOpen').scrollIntoView({ block: 'center' }); });
+$('#keepBack').addEventListener('click', () => { $('#keepsake').hidden = true; $('#app').hidden = false; $('#facebar').hidden = false; $('#keepOpen').scrollIntoView({ block: 'center' }); });
 
 // ---------- sealed letters ----------
 const fmt = (k) => parse(k).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
@@ -756,6 +758,91 @@ function buildSettings(o) {
   if (mdOf(o.anni)) dates.push({ md: mdOf(o.anni), kind: 'anniversary', who: '' });
   return { start: o.start, names: { [o.meW]: o.nMe.trim().slice(0, 40), [o.themW]: o.nThem.trim().slice(0, 40) }, dates, births: (settings && settings.births) || {} };
 }
+// ---------- the cube ----------
+const RING = ['day', 'calendar', 'together', 'sky'], FACE_NAME = { day: 'The day', calendar: 'Our calendar', together: 'Together', sky: 'The sky', charts: 'Our charts', base: 'Keepsake and settings' };
+let face = 'day', turning = false;
+const faceScroll = {};
+function markFace() {
+  for (const b of document.querySelectorAll('#facebar button')) b.setAttribute('aria-current', b.dataset.go === face ? 'true' : 'false');
+  $('#cubeName').textContent = FACE_NAME[face];
+  renderDots();
+}
+function dir(from, to) {
+  if (to === 'charts') return 'D'; if (to === 'base') return 'U';
+  if (from === 'charts') return 'U'; if (from === 'base') return 'D';
+  const a = RING.indexOf(from), b = RING.indexOf(to), fwd = (b - a + 4) % 4;
+  return fwd <= 2 ? 'L' : 'R';
+}
+function turn(to) {
+  if (!FACE_NAME[to] || to === face || turning) return;
+  const from = face, A = $('#face-' + from), B = $('#face-' + to), cube = $('#cube');
+  faceScroll[from] = scrollY; face = to; markFace();
+  const top = cube.getBoundingClientRect().top + scrollY - 8;
+  if (calm.matches || document.hidden) {
+    A.hidden = true; B.hidden = false; B.classList.remove('fadeIn'); void B.offsetWidth; B.classList.add('fadeIn');
+    scrollTo(0, Math.min(faceScroll[to] || 0, top > 0 ? faceScroll[to] || 0 : 0)); afterTurn(to); return;
+  }
+  if (scrollY > top) scrollTo(0, top);
+  const d = dir(from, to), th = Math.max(320, innerHeight - Math.max(0, cube.getBoundingClientRect().top));
+  turning = true; cube.style.setProperty('--th', th + 'px'); cube.classList.add('turning');
+  B.hidden = false; A.classList.add('out' + d); B.classList.add('in' + d);
+  setTimeout(() => {
+    A.classList.remove('out' + d); B.classList.remove('in' + d); A.hidden = true; cube.classList.remove('turning'); turning = false;
+    afterTurn(to);
+  }, 500);
+}
+function afterTurn(to) {
+  B_focus(to);
+  if (to === 'calendar') setTimeout(renderPrint, 40);
+  if (to === 'day' && sel === tkey) renderPad();
+}
+function B_focus(to) { try { $('#face-' + to).focus({ preventScroll: true }); } catch (e) {} }
+function renderDots() {
+  const dot = (f, on) => { for (const el of document.querySelectorAll(`[data-go="${f}"] .dot`)) el.hidden = !on; };
+  const veiled = openedDay !== tkey && inJourney(tkey) && !mine(tkey);
+  dot('day', face !== 'day' && (veiled || (theirs(tkey) && !mine(tkey))));
+  const seenL = store.get(LS_LET) || [], newLetter = letters.some((l) => l.who === them() && l.open && !seenL.includes(l.who + '|' + l.opens));
+  dot('together', face !== 'together' && (newLetter || ($('#breath') && $('#breath').classList.contains('invite'))));
+  let skyNote = false; try { const q = moonQuarters()[tkey]; skyNote = q === 'full' || q === 'new'; } catch (e) {}
+  dot('sky', face !== 'sky' && skyNote);
+  for (const f of ['calendar', 'charts', 'base']) dot(f, false);
+}
+for (const b of document.querySelectorAll('#facebar button')) b.addEventListener('click', () => turn(b.dataset.go));
+// swipe left/right turns the ring; never from the drawing pad, the breath circle, a chart wheel or a field
+{
+  let sx = 0, sy = 0, ok = false;
+  $('#cube').addEventListener('touchstart', (e) => { const t = e.touches[0]; ok = e.touches.length === 1 && !e.target.closest('#pad,#breath,.wheel,input,textarea,select,.grid'); sx = t.clientX; sy = t.clientY; }, { passive: true });
+  $('#cube').addEventListener('touchend', (e) => {
+    if (!ok) return; ok = false; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+    const i = RING.indexOf(face); if (i < 0) { turn('day'); return; }
+    turn(RING[(i + (dx < 0 ? 1 : 3)) % 4]);
+  }, { passive: true });
+}
+// the overview: all six faces as cards
+function openOverview() {
+  const sum = {};
+  try {
+    sum.day = `Day ${Math.max(1, Math.min(99, dayNo(tkey)))} · ` + (mine(tkey) ? (theirs(tkey) ? 'your X is made' : 'your half is drawn') : openedDay === tkey ? 'your half is waiting' : 'today\'s words are sealed');
+    sum.calendar = $('#printt').textContent;
+    const sealed = letters.filter((l) => l.who === them() && !l.open).length;
+    sum.together = sealed ? `${nm(them())} sealed ${sealed === 1 ? 'a letter' : sealed + ' letters'} for you` : 'Heartbeat, breath, letters';
+    sum.sky = $('#moonSub').textContent || 'Tonight\'s moon and transits';
+    const ch = charts(), pf = ch[me()] && SKY.profection(ch[me()], today);
+    sum.charts = pf ? `Your ${pf.houseName.replace(' ', '-')} year, ruled by ${pf.lord}` : ch.comp ? 'Both charts and your composite' : 'Add birth details to draw them';
+    sum.base = 'Your book of days, sharing, dates';
+  } catch (e) {}
+  for (const c of document.querySelectorAll('.ovcard')) { c.querySelector('.ovsum').textContent = sum[c.dataset.go] || ''; c.classList.toggle('cur', c.dataset.go === face); }
+  const o = $('#overview'); o.hidden = false; for (const c of o.querySelectorAll('.ovcard')) { c.style.animation = 'none'; void c.offsetWidth; c.style.animation = ''; }
+  (o.querySelector('.ovcard.cur') || o.querySelector('.ovcard')).focus();
+}
+function closeOverview() { $('#overview').hidden = true; $('#cubeBtn').focus(); }
+$('#cubeBtn').addEventListener('click', openOverview);
+$('#ovClose').addEventListener('click', closeOverview);
+for (const c of document.querySelectorAll('.ovcard')) c.addEventListener('click', () => { $('#overview').hidden = true; turn(c.dataset.go); });
+$('#overview').addEventListener('click', (e) => { if (e.target === $('#overview')) closeOverview(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#overview').hidden) closeOverview(); });
+
 function show(id) { for (const s of ['setup', 'invite', 'join', 'app']) $('#' + s).hidden = s !== id; }
 
 $('#setupForm').addEventListener('submit', async (e) => {
@@ -833,7 +920,7 @@ async function start() {
   const n = dayNo(tkey);
   sel = n < 1 ? settings.start : n > 99 ? key((() => { const d = parse(settings.start); d.setDate(d.getDate() + 98); return d; })()) : tkey;
   const d = parse(sel); view = new Date(d.getFullYear(), d.getMonth(), 1);
-  show('app'); showSync(); render();
+  show('app'); document.body.classList.add('hasbar'); $('#facebar').hidden = false; $('#cubeBtn').hidden = false; showSync(); render(); markFace();
   if (!couple.local) {
     if (theirs(tkey) && !mine(tkey)) setTimeout(() => toast(`${nm(them())} drew their half today. Yours makes the X.`), 500);
     clearInterval(pollT);
