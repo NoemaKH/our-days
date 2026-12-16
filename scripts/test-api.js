@@ -1,0 +1,20 @@
+// API checks against the in-memory store. Run: npm test
+import { server } from './dev-server.js';
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}/api/couple`;
+const call = (method, body, code) => fetch(base, { method, headers: { 'content-type': 'application/json', ...(code ? { 'x-couple': code } : {}) }, body: body ? JSON.stringify(body) : undefined });
+let r = await call('POST', { action: 'create', settings: { start: '2026-12-16', names: { a: 'A', b: 'B' }, dates: [{ md: '07-04', kind: 'birthday', who: 'b' }, { md: '10-10', kind: 'anniversary' }] } });
+const { code } = await r.json(); ok(r.status === 201 && /^[A-Za-z0-9_-]{32}$/.test(code), 'create returns a 32-char code');
+r = await call('GET', null, code); let s = await r.json(); ok(r.status === 200 && s.settings.start === '2026-12-16' && s.settings.dates.length === 2, 'state returns settings');
+r = await call('POST', { action: 'mark', day: '2026-12-16', who: 'a', dir: 'a', path: '10,10 50,50 90,90', note: 'hi' }, code); ok(r.status === 200, 'mark saves');
+r = await call('POST', { action: 'mark', day: '2026-12-16', who: 'b', dir: 'b', path: '90,10 10,90' }, code); ok(r.status === 200, 'partner mark saves');
+r = await call('GET', null, code); s = await r.json(); ok(s.marks.length === 2 && s.marks.find((m) => m.who === 'a').note === 'hi', 'both marks come back with the note');
+r = await call('POST', { action: 'unmark', day: '2026-12-16', who: 'a' }, code); r = await call('GET', null, code); s = await r.json(); ok(s.marks.length === 1, 'unmark removes only that line');
+ok((await call('GET', null, 'x'.repeat(32))).status === 404, 'unknown code is 404');
+ok((await call('GET', null, 'short')).status === 401, 'malformed code is 401');
+ok((await call('POST', { action: 'mark', day: '2026-12-16', who: 'c' }, code)).status === 400, 'bad partner letter refused');
+ok((await call('POST', { action: 'mark', day: '2026-12-16', who: 'a', path: '<script>' }, code)).status === 400, 'bad path refused');
+ok((await call('POST', { action: 'create', settings: { start: 'tomorrow' } })).status === 400, 'bad start date refused');
+ok((await call('POST', { action: 'mark', day: '2026-12-17', who: 'a' }, 'y'.repeat(32))).status === 404, 'mark on unknown couple refused');
+server.close(); console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

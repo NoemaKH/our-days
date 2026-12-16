@@ -1,0 +1,17 @@
+{
+  "name": "our-days",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A 99-day shared calendar for two people: each draws one half of an X to cross off a day, with a quote, a sourced journal prompt and a short piece of media for every day.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build:content": "node scripts/build-content.cjs",
+    "dev": "node scripts/dev-server.js",
+    "test": "node scripts/test-api.js"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "1.2.1"
+  },
+  "engines": { "node": ">=20" }
+}

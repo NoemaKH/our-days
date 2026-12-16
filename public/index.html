@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Our days</title>
+<meta name="description" content="A 99-day shared calendar for two. Each of you draws one half of an X to cross off a day, with a quote, a sourced journal prompt and a short piece of art, poetry or space to take in.">
+<meta name="theme-color" content="#14386B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Our days">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#F5F1E6,#0E1E36);--ink:light-dark(#18241C,#F5F1E6);--mute:light-dark(#4F5A63,#B9C3D3);
+--card:light-dark(#FBF9F2,#152A48);--soft:light-dark(#E8E2D1,#1F3658);--band:#14386B;--bandink:#F5F1E6;
+--print:light-dark(#14386B,#A9C3EA);--gold:light-dark(#7E6112,#F2DE9E);--oxide:#C99B4A;
+--leaf:light-dark(#2A6B4F,#6FBF97);--onleaf:light-dark(#F5F1E6,#0E1E36)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;font-variant-numeric:lining-nums;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+header{background:var(--band);color:var(--bandink);padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 26px max(18px,env(safe-area-inset-left))}
+.wrap{max-width:560px;margin:0 auto}
+.top{display:flex;align-items:center;gap:14px}
+.top img{flex:none;width:52px;height:52px;border-radius:12px;box-shadow:0 0 0 1px #F5F1E633}
+h1{font:600 clamp(38px,10vw,50px)/1.05 "Cormorant Garamond",Georgia,serif;margin:0}
+.by{font-size:13px;opacity:.8;margin:2px 0 0}
+#dayline{margin:14px 0 0;font-size:16px}
+#dayline b{font:700 30px/1 Inter,system-ui,sans-serif;letter-spacing:-.02em;color:#F2DE9E;margin-right:4px}
+#next,#sync{font-size:13px;opacity:.85;margin:6px 0 0}
+main{padding:0 max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
+.panel,.cal,.card,.stats div,details{background:var(--card);border-radius:18px}
+.panel{margin-top:-10px;padding:22px 20px}
+.panel h2{font:600 28px/1.1 "Cormorant Garamond",Georgia,serif;margin:0 0 6px}
+.panel p{margin:0 0 12px;color:var(--mute)}
+.cal{margin-top:-10px;padding:14px 10px 12px;box-shadow:0 10px 30px -20px #14386B99}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:0 4px 6px}
+.nav h2{font:600 26px/1.1 "Cormorant Garamond",Georgia,serif;margin:0;text-align:center}
+.prog{height:5px;background:var(--soft);border-radius:3px;margin:4px 6px 2px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--oxide);border-radius:3px;transition:width .48s ease}
+#progt{font-size:13px;color:var(--mute);text-align:center;margin:4px 0 10px}
+button{font:inherit;color:inherit;cursor:pointer}
+.ib{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--leaf);background:transparent;color:var(--leaf);font-size:22px;line-height:1}
+.ib:disabled{opacity:.3;cursor:default}
+.wd,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.wd span{text-align:center;font-size:13px;color:var(--mute);font-weight:700}
+.day{position:relative;aspect-ratio:1;border:0;border-radius:10px;background:transparent;padding:0;display:grid;place-items:center;min-height:40px}
+.day .n{font-weight:700;font-size:15px;position:relative;z-index:1}
+.day.fut .n{color:var(--mute);font-weight:400}
+.day.out{opacity:.3;cursor:default}
+.day.spec{background:color-mix(in srgb,var(--oxide) 16%,transparent)}
+.day svg{position:absolute;inset:6%;width:88%;height:88%;overflow:visible}
+.day polyline,.padsvg polyline{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.day polyline{stroke-width:7}
+.m{stroke:var(--print)}.t{stroke:var(--gold)}
+.day.both{background:var(--soft)}
+.day.today .n::after{content:"";position:absolute;left:50%;bottom:-5px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--oxide)}
+.day.wait{animation:wait 2.4s ease-in-out infinite}
+@keyframes wait{50%{background:color-mix(in srgb,var(--oxide) 22%,transparent)}}
+.day.sel{box-shadow:inset 0 0 0 2.5px var(--leaf)}
+:focus-visible{outline:3px solid var(--leaf);outline-offset:2px}
+.key{font-size:13px;color:var(--mute);text-align:center;margin:10px 4px 0}
+.key i{display:inline-block;width:16px;height:4px;border-radius:2px;vertical-align:middle;margin:0 4px 2px}
+.card{margin-top:16px;padding:22px 20px}
+.eyebrow{font-size:14px;color:var(--mute);font-weight:700;margin:0}
+#banner{background:color-mix(in srgb,var(--oxide) 20%,var(--card));border-radius:12px;padding:10px 14px;margin:10px 0 0;font-weight:700}
+blockquote{font:500 clamp(25px,6.8vw,31px)/1.22 "Cormorant Garamond",Georgia,serif;margin:10px 0 8px;text-wrap:pretty}
+blockquote.lock{color:var(--mute);font-style:italic;font-size:23px}
+.cite{font-size:14px;color:var(--mute);margin:0}
+.cite b{color:var(--ink);font-weight:700}
+.btn{display:flex;width:100%;min-height:50px;align-items:center;justify-content:center;border:0;border-radius:14px;background:var(--leaf);color:var(--onleaf);font-weight:700;font-size:16px;margin:14px 0 0;text-decoration:none}
+.btn.ghost{background:transparent;color:var(--leaf);box-shadow:inset 0 0 0 1.5px var(--leaf)}
+.chip{display:inline-block;font-size:13px;font-weight:700;color:var(--print);background:var(--soft);border-radius:999px;padding:3px 10px}
+.ptext{font:500 22px/1.3 "Cormorant Garamond",Georgia,serif;margin:10px 0}
+.basis{font-size:13px;color:var(--mute);margin:8px 0 0}
+.basis b{color:var(--ink)}
+.mtitle{font:600 22px/1.2 "Cormorant Garamond",Georgia,serif;margin:8px 0 2px}
+.mnote{margin:8px 0 0}
+.padwrap{position:relative;width:min(100%,320px);margin:4px auto 0}
+.padsvg{display:block;width:100%;aspect-ratio:1;border-radius:16px;background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--soft);touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
+.padsvg.off{cursor:default}
+.padsvg text{font:600 54px "Cormorant Garamond",Georgia,serif;font-variant-numeric:lining-nums;fill:var(--print);opacity:.14}
+.padsvg polyline{stroke-width:5}
+.padsvg .live{stroke:var(--print)}
+.padsvg .guide{stroke:var(--mute);stroke-width:1.2;stroke-dasharray:3 4;opacity:.7}
+.padsvg.no{animation:no .32s}
+@keyframes no{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+#hint{text-align:center;font-size:15px;color:var(--mute);margin:12px 0 0;min-height:24px}
+#hint.err{color:var(--ink);font-weight:700}
+.link{display:block;margin:6px auto 0;min-height:44px;padding:0 14px;border:0;background:none;color:var(--leaf);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+label{display:block;font-weight:700;font-size:14px;margin:16px 0 6px}
+label small{font-weight:400;color:var(--mute)}
+textarea,input{width:100%;font:16px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--soft);border-radius:12px;padding:12px 14px;min-height:48px}
+textarea{min-height:96px;resize:vertical}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.two label{margin-top:16px}
+.theirnote{background:var(--soft);border-radius:12px;padding:12px 14px;margin:14px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.theirnote small{display:block;font-weight:700;font-size:13px;color:var(--mute)}
+.locked{color:var(--mute);font-size:14px;font-style:italic;margin:12px 0 0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.stats div{padding:12px 14px}
+.stats b{display:block;font:700 30px/1 Inter,system-ui,sans-serif;letter-spacing:-.02em;color:var(--print)}
+.stats span{font-size:13px;color:var(--mute)}
+details{margin-top:16px;padding:14px 16px}
+summary{font-weight:700;min-height:28px;cursor:pointer}
+.copyrow{display:flex;gap:8px;align-items:stretch}
+.copyrow input{font-size:14px}
+.copyrow button{flex:none;border:0;border-radius:12px;background:var(--leaf);color:var(--onleaf);font-weight:700;padding:0 16px;min-height:48px}
+footer{font-size:13px;color:var(--mute);text-align:center;padding:10px 20px max(24px,env(safe-area-inset-bottom))}
+footer p{margin:6px auto;max-width:480px}
+footer a{color:var(--leaf)}
+.fx{position:fixed;width:22px;height:22px;pointer-events:none;z-index:9;animation:up 1.1s ease-out forwards}
+@keyframes up{to{transform:translate(var(--x),var(--y)) scale(.5) rotate(var(--r));opacity:0}}
+#toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translate(-50%,160%);background:var(--band);color:var(--bandink);padding:12px 18px;border-radius:14px;font-weight:600;max-width:calc(100% - 32px);text-align:center;transition:transform .48s ease;z-index:10;box-shadow:0 10px 30px -10px #0008}
+#toast.on{transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){.prog i,#toast{transition:none}.day.wait,.padsvg.no{animation:none}.day.wait{background:color-mix(in srgb,var(--oxide) 22%,transparent)}.fx{display:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="top">
+    <img src="/fern.svg" alt="" width="52" height="52">
+    <div><h1>Our days</h1><p class="by">An Ousios keepsake</p></div>
+  </div>
+  <p id="dayline">Ninety-nine days, one line each. Together it makes an X.</p>
+  <p id="next" hidden></p>
+  <p id="sync" hidden></p>
+</div></header>
+
+<main><div class="wrap">
+
+  <section class="panel" id="setup" hidden>
+    <h2>Begin your ninety-nine days</h2>
+    <p>You'll get a private link to send your person. These details are stored with your calendar, never in the app's code.</p>
+    <form id="setupForm">
+      <div class="two">
+        <div><label for="nA">Your name</label><input id="nA" autocomplete="given-name" maxlength="40" required></div>
+        <div><label for="nB">Their name</label><input id="nB" maxlength="40" required></div>
+      </div>
+      <label for="start">Day one</label><input type="date" id="start" required>
+      <div class="two">
+        <div><label for="bdB">Their birthday <small>any year</small></label><input type="date" id="bdB"></div>
+        <div><label for="bdA">Your birthday <small>any year</small></label><input type="date" id="bdA"></div>
+      </div>
+      <label for="anni">Your anniversary <small>any year</small></label><input type="date" id="anni">
+      <button class="btn" type="submit" id="create">Create our calendar</button>
+      <p id="setupErr" class="locked" hidden></p>
+    </form>
+  </section>
+
+  <section class="panel" id="invite" hidden>
+    <h2>Send this to <span id="invName">them</span></h2>
+    <p>Anyone with this link joins as your person, so send it only to them.</p>
+    <div class="copyrow"><input id="invLink" readonly aria-label="Invite link"><button id="copyInv">Copy</button></div>
+    <button class="btn" id="invDone">Open our calendar</button>
+  </section>
+
+  <section class="panel" id="join" hidden>
+    <h2 id="joinTitle">Join this calendar</h2>
+    <p id="joinText"></p>
+    <button class="btn" id="joinYes">Join</button>
+    <button class="link" id="joinNo">Not now</button>
+  </section>
+
+  <div id="app" hidden>
+    <section class="cal" aria-label="Calendar">
+      <div class="nav">
+        <button class="ib" id="prev" aria-label="Previous month">‹</button>
+        <h2 id="month"></h2>
+        <button class="ib" id="next2" aria-label="Next month">›</button>
+      </div>
+      <div class="prog" aria-hidden="true"><i id="progb"></i></div>
+      <p id="progt"></p>
+      <div class="wd" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+      <div class="grid" id="grid"></div>
+      <p class="key"><i style="background:var(--print)"></i>your line <i style="background:var(--gold)"></i>their line</p>
+    </section>
+
+    <section class="card">
+      <p class="eyebrow" id="dlabel"></p>
+      <p id="banner" hidden></p>
+      <blockquote id="quote"></blockquote>
+      <p class="cite" id="cite"></p>
+      <button class="btn" id="open" hidden>Open today's words</button>
+    </section>
+
+    <section class="card" id="promptCard">
+      <span class="chip" id="theme"></span>
+      <p class="ptext" id="ptext"></p>
+      <p class="basis" id="basis"></p>
+    </section>
+
+    <section class="card" id="mediaCard">
+      <span class="chip" id="mkind"></span>
+      <p class="mtitle" id="mtitle"></p>
+      <p class="cite" id="mby"></p>
+      <p class="mnote" id="mnote"></p>
+      <a class="btn ghost" id="mlink" target="_blank" rel="noopener noreferrer">Open it</a>
+    </section>
+
+    <section class="card">
+      <p class="eyebrow">Cross it off</p>
+      <div class="padwrap">
+        <svg class="padsvg" id="pad" viewBox="0 0 100 100" tabindex="0" role="img" aria-label="Drawing pad: draw your half of the X from corner to corner. Keyboard: press Enter to draw it."></svg>
+      </div>
+      <p id="hint" aria-live="polite"></p>
+      <button class="link" id="erase" hidden>Erase my line</button>
+      <div id="notebox">
+        <label for="note">Your reflection</label>
+        <textarea id="note" maxlength="2000" placeholder="Write to today's prompt…"></textarea>
+      </div>
+      <div id="theirs"></div>
+    </section>
+
+    <section class="stats">
+      <div><b id="sTog">0</b><span>crossed off together</span></div>
+      <div><b id="sStreak">0</b><span>in a row, you</span></div>
+      <div><b id="sLeft">99</b><span>days to go</span></div>
+    </section>
+
+    <details id="settings">
+      <summary>Settings and sharing</summary>
+      <div id="shareBox">
+        <label for="setInv">Invite link for <span id="setInvName">them</span></label>
+        <div class="copyrow"><input id="setInv" readonly><button id="copySetInv">Copy</button></div>
+        <label for="setMe">Link for your own other devices</label>
+        <div class="copyrow"><input id="setMe" readonly><button id="copySetMe">Copy</button></div>
+      </div>
+      <form id="editForm">
+        <div class="two">
+          <div><label for="eMe">Your name</label><input id="eMe" maxlength="40"></div>
+          <div><label for="eThem">Their name</label><input id="eThem" maxlength="40"></div>
+        </div>
+        <label for="eStart">Day one</label><input type="date" id="eStart">
+        <div class="two">
+          <div><label for="eBdThem">Their birthday</label><input type="date" id="eBdThem"></div>
+          <div><label for="eBdMe">Your birthday</label><input type="date" id="eBdMe"></div>
+        </div>
+        <label for="eAnni">Anniversary</label><input type="date" id="eAnni">
+        <button class="btn" type="submit">Save</button>
+      </form>
+      <button class="link" id="leave">Disconnect this device</button>
+    </details>
+  </div>
+</div></main>
+
+<footer>
+  <p>Made by Ousios with Claude. Claude chose and cited every quote, prompt and link. Belief traditions are cited from their own texts, not offered as fact, and none of this is therapy. Showing up for each other stays with you two.</p>
+  <p><a href="https://github.com/NoemaKH/our-days">Open source on GitHub</a></p>
+</footer>
+<div id="toast" role="status"></div>
+<script src="/days.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

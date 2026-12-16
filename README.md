@@ -1,0 +1,58 @@
+# Our days
+
+A 99-day shared calendar for two people. To cross off a day, each of you draws one half of an X by hand on your own phone. Your real strokes meet on the calendar, and when the second line lands, the X is complete.
+
+Every day of the 99 brings:
+
+- **A quote** from a poet, writer, philosopher, theologian or artist, veiled until you open it.
+- **A journal prompt** on conscious partnership, somatic work, tantra, the cosmos, energy, relationship science, or memory and the record. Each one carries its source and a label for what kind of source it is (see below).
+- **A piece of media you can take in within two minutes**: a photograph from space, a painting or a short poem, each with one line on why it's worth the time.
+
+Birthdays and an anniversary get their own quote, prompt and media. Your partner's reflection on a day opens once you've drawn your own half.
+
+*Made by Ousios with Claude. Claude chose and cited every quote, prompt and link; belief traditions are cited from their own texts, not offered as fact, and none of this is therapy. Showing up for each other stays with you two.*
+
+## What the source labels mean
+
+| Label | Meaning |
+|---|---|
+| Peer-reviewed research or scholarship | A journal article or academic book. Cited by author, journal and year. |
+| Clinical writing | A clinician's or researcher's practice model (Levine, Hendrix, Gottman's books). Informed by research, not itself a trial. |
+| Classic text | A primary text: scripture, sutra, tantra, philosophy, poetry. Cited by work and, where known, verse. |
+| Belief tradition | A system cited from its own founding texts (Theosophy and the Akashic records, the chakra system, qi, Reiki). Offered as a lens, not as established fact. |
+
+## How it works
+
+- **No accounts.** Creating a calendar makes a random 32-character code. The creator gets an invite link (`/#join-<code>`) to send their partner. Anyone holding that link can join as the partner, so it is sent to one person only.
+- **What is stored:** the two first names you enter, day one, the month and day of birthdays and an anniversary, each stroke you draw (up to 40 points), and your reflections. Only a SHA-256 hash of the code is stored, and the code travels in a request header, never in a URL query.
+- **Where:** Postgres (Neon). Without a database the app still works, saving to one phone only.
+- **Front end:** plain HTML, CSS and JavaScript in `public/`. No framework and no build step for the app itself.
+
+## Deploy your own
+
+1. Fork this repository and import it into Vercel.
+2. In the Vercel project, open **Storage**, create a **Neon** Postgres database and connect it. That sets `DATABASE_URL`. Tables are created on first use.
+3. Deploy. Open the site, fill in the setup form, and send the invite link.
+
+## Develop
+
+```sh
+npm install
+npm run dev        # http://127.0.0.1:5178, in-memory store, nothing kept
+npm test           # API checks
+node scripts/e2e.js   # two-partner browser test in headless Chrome (FRAME=360 for phone width)
+```
+
+## Change the content
+
+The content is plain files in `content/`:
+
+- `quotes-base.cjs` and `quotes-more.cjs`: 99 quotes, `{t, a, s}`.
+- `prompts.cjs`: 14 or 15 prompts per theme plus the special days, each `{text, source, basis}`.
+- `media.tsv`: kind, title, creator, URL and a one-line note. Every URL was checked against Wikipedia's page-summary API on 2026-12-15.
+
+Then run `npm run build:content`, which writes `public/days.js` and refuses to build if any count is off.
+
+## License
+
+Code: MIT (see `LICENSE`). The Ousios name and fern mark are not covered by the license, and quoted words belong to their authors.
