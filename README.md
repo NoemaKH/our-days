@@ -6,7 +6,7 @@ Every day of the 99 brings:
 
 - **A quote** from a poet, writer, philosopher, theologian or artist, veiled until you open it.
 - **A journal prompt** on conscious partnership, somatic work, tantra, the cosmos, energy, relationship science, or memory and the record. Each one carries its source and a label for what kind of source it is (see below).
-- **A piece of media you can take in within two minutes**: a photograph from space, a painting or a short poem, each with one line on why it's worth the time.
+- **A piece of media you can take in within two minutes**: a painting, a song, a short poem, a short film or a picture from space, rotating day by day, each with one line on why it's worth the time. Longer pieces say which two minutes to take.
 
 Birthdays and an anniversary get their own quote, prompt and media. Your partner's reflection on a day opens once you've drawn your own half.
 
@@ -60,7 +60,7 @@ The content is plain files in `content/`:
 
 - `quotes-base.cjs` and `quotes-more.cjs`: 99 quotes, `{t, a, s}`.
 - `prompts.cjs`: 14 or 15 prompts per theme plus the special days, each `{text, source, basis}`.
-- `media.tsv`: kind, title, creator, URL and a one-line note. Every URL was checked against Wikipedia's page-summary API on 2026-12-15.
+- `media.tsv`: kind (art, music, poem, video, cosmos), title, creator, URL and a one-line note. Each link goes to the work itself: the holding museum's page (or Google Arts & Culture), the full poem on poets.org or the Folger, a recording or film on the artist's, label's or institution's own YouTube channel, or the NASA/ESA image page. Every URL was checked on 2026-12-15 (HTTP status and page title; YouTube by its oEmbed title and channel). Links can still move or be region-locked later.
 
 Then run `npm run build:content`, which writes `public/days.js` and refuses to build if any count is off.
 

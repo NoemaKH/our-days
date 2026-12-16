@@ -66,7 +66,7 @@ $('#lbody').value='Dear Ben, SEALED-TEXT';$('#lseal').click();await wait(500);R.
 const b3=new Date(n.getFullYear(),n.getMonth(),n.getDate()+3),o3=b3.getFullYear()+'-'+String(b3.getMonth()+1).padStart(2,'0')+'-'+String(b3.getDate()).padStart(2,'0');
 await post({action:'letter',who:'b',opens:o3,tz:b3.getTimezoneOffset(),body:'for ada'});document.dispatchEvent(new Event('visibilitychange'));await wait(500);R.lettersText2=$('#letters').textContent;
 const st2=await (await fetch('/api/couple',{headers:{'x-couple':code}})).text();R.leak=st2.includes('SEALED-TEXT')||st2.includes('for ada');R.lettersCount=JSON.parse(st2).letters.length;R.durA=(JSON.parse(st2).marks.find(m=>m.who==='a')||{}).dur;R.touchA=!!JSON.parse(st2).touches.a;
-R.noToken=!document.body.textContent.includes('{them}');R.spCard=!$('#specialCard').hidden&&/first year/.test($('#spText').textContent)&&/Day one/.test($('#ptext').textContent)&&!$('#banner').hidden;R.noteUnderPrompt=!!$('#promptCard #notebox');R.streak=$('#sStreak').textContent;
+R.noToken=!document.body.textContent.includes('{them}');R.spCard=!$('#specialCard').hidden&&/first year/.test($('#spText').textContent)&&/Day one/.test($('#ptext').textContent)&&!$('#banner').hidden;R.noteUnderPrompt=!!$('#promptCard #notebox');R.media=$('#mkind').textContent+' | '+$('#mlink').textContent+' | '+$('#mlink').getAttribute('href');R.streak=$('#sStreak').textContent;
 {const of=window.fetch;window.fetch=()=>Promise.reject(new Error('offline'));$('#eMe').value='Zed';$('#editForm').requestSubmit();await wait(400);R.saveFailToast=$('#toast').textContent;R.nameKept=!document.body.textContent.includes('Zed');window.fetch=of;$('#eMe').value='Ada';}
 location.hash='#join-'+code;await wait(900);R.ownInviteToast=$('#toast').textContent;R.whoAfterOwnInvite=JSON.parse(localStorage.getItem('ourdays.couple')).who;R.nextAfter=$('#next').textContent;R.joinShown=!$('#join').hidden;
 $('#whoB').checked=true;$('#whoB').dispatchEvent(new Event('change'));await wait(600);R.nextAsB=$('#next').textContent;
@@ -154,6 +154,7 @@ const checks = [
   [R.d5btn && R.fillDay && R.fillSelf && R.noToken, 'prompts name the other person on each phone; the birthday person gets their own prompt'],
   [R.spCard, 'a special day keeps its own numbered words and adds the special card beside them'],
   [R.noteUnderPrompt, 'the reflection sits under the prompt it answers'],
+  [/^Look · about a minute \| See it \| https:\/\/(?!en\.wikipedia)/.test(R.media || ''), 'the media card names how to take it in and links to the work itself'],
   [R.streak === '1', 'the streak counts days you both crossed off'],
   [/didn.t save/.test(R.saveFailToast || '') && R.nameKept, 'a failed settings save says so and changes nothing'],
   [R.det && R.detY > 300 && R.sameNode, 'a refresh with nothing new leaves the page untouched: open section stays open, no scroll'],

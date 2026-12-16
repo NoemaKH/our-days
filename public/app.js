@@ -12,7 +12,8 @@ const long = (d) => d.toLocaleDateString(undefined, { weekday: 'long', month: 'l
 const DEF = { a: '12,12 88,88', b: '88,12 12,88' };
 const CORNERS = { a: 'top left to bottom right', b: 'top right to bottom left' };
 const BASIS = { research: 'Peer-reviewed research or scholarship', clinical: 'Clinical writing', text: 'Classic text', tradition: 'Belief tradition, cited from its own texts, not established fact' };
-const KIND = { cosmos: 'Look · about a minute', art: 'Look · about a minute', poem: 'Read · under two minutes' };
+const KIND = { cosmos: 'Look up · about a minute', art: 'Look · about a minute', poem: 'Read · under two minutes', music: 'Listen · about two minutes', video: 'Watch · about two minutes' };
+const OPEN = { cosmos: 'See it', art: 'See it', poem: 'Read it', music: 'Listen', video: 'Watch' };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const LS_C = 'ourdays.couple', LS_LOCAL = 'ourdays.local', LS_OPEN = 'ourdays.opened', LS_SEEN = 'ourdays.seenLines', LS_BEAT = 'ourdays.seenBeat', LS_LET = 'ourdays.seenLetters', LS_THX = 'ourdays.seenThanks';
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
@@ -164,6 +165,7 @@ function renderContent() {
     $('#theme').textContent = c.p.theme; $('#ptext').textContent = promptText(c.p, c.spc ? null : c.sp);
     const bs = $('#basis'); bs.textContent = ''; const b = document.createElement('b'); b.textContent = BASIS[c.p.basis] || ''; bs.append(b, '. Source: ' + c.p.source);
     $('#mkind').textContent = KIND[c.m.kind] || 'Take a minute';
+    $('#mlink').textContent = OPEN[c.m.kind] || 'Open it';
     $('#mtitle').textContent = c.m.title; $('#mby').textContent = c.m.by; $('#mnote').textContent = c.m.note;
     const l = $('#mlink'); if (/^https:\/\//.test(c.m.url)) { l.href = c.m.url; l.hidden = false; } else l.hidden = true;
   }
