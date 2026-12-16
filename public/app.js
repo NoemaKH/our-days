@@ -76,9 +76,13 @@ function specialOf(k) {
 }
 function contentOf(k) {
   const sp = specialOf(k);
-  if (sp && C.special[sp.kind]) return { ...C.special[sp.kind], sp };
-  const n = dayNo(k); return n >= 1 && n <= 99 ? C.days[n - 1] : null;
+  const n = dayNo(k), day = n >= 1 && n <= 99 ? C.days[n - 1] : null;
+  if (sp && C.special[sp.kind]) return day ? { ...day, sp, spc: C.special[sp.kind] } : { ...C.special[sp.kind], sp };
+  return day;
 }
+// prompts name the other person, never a pronoun: "{them}" becomes their name on each phone
+const fillName = (t) => String(t || '').replace(/\{them\}/g, nm(them()));
+const promptText = (p, sp) => fillName(sp && sp.kind === 'birthday' && sp.who === me() && p.self ? p.self : p.text);
 function spLabel(sp) {
   if (sp.kind === 'anniversary') return 'Happy anniversary, you two.';
   const who = sp.who === me() ? 'your' : `${nm(sp.who)}'s`;
@@ -130,8 +134,9 @@ function renderGrid() {
   $('#progb').style.width = (tog / 99 * 100) + '%';
   $('#progt').textContent = `${tog} of 99 crossed off together · ${mineN} of ${due} by you`;
   $('#sTog').textContent = tog;
-  let st = 0, d = new Date(today); if (!mine(key(d))) d.setDate(d.getDate() - 1);
-  while (mine(key(d)) && inJourney(key(d))) { st++; d.setDate(d.getDate() - 1); }
+  const both = (k) => mine(k) && theirs(k);
+  let st = 0, d = new Date(today); if (!both(key(d))) d.setDate(d.getDate() - 1);
+  while (both(key(d)) && inJourney(key(d))) { st++; d.setDate(d.getDate() - 1); }
   $('#sStreak').textContent = st;
   $('#sLeft').textContent = Math.max(0, Math.min(99, 99 - Math.max(0, dayNo(tkey))));
 }
@@ -149,8 +154,14 @@ function renderContent() {
   else { q.className = ''; q.textContent = c.q.t; const b = document.createElement('b'); b.textContent = c.q.a; ci.append('— ', b); if (c.q.s) ci.append(', ' + c.q.s); }
   $('#open').hidden = !veiled; $('#seal').hidden = !veiled;
   $('#promptCard').hidden = !showAll; $('#mediaCard').hidden = !showAll;
+  const spc = showAll && c.spc; $('#specialCard').hidden = !spc;
+  if (spc) {
+    $('#spTheme').textContent = spc.p.theme; $('#spQuote').textContent = spc.q.t;
+    $('#spCite').textContent = `— ${spc.q.a}${spc.q.s ? ', ' + spc.q.s : ''}`;
+    $('#spText').textContent = promptText(spc.p, c.sp); $('#spBasis').textContent = 'Source: ' + spc.p.source;
+  }
   if (showAll) {
-    $('#theme').textContent = c.p.theme; $('#ptext').textContent = c.p.text;
+    $('#theme').textContent = c.p.theme; $('#ptext').textContent = promptText(c.p, c.spc ? null : c.sp);
     const bs = $('#basis'); bs.textContent = ''; const b = document.createElement('b'); b.textContent = BASIS[c.p.basis] || ''; bs.append(b, '. Source: ' + c.p.source);
     $('#mkind').textContent = KIND[c.m.kind] || 'Take a minute';
     $('#mtitle').textContent = c.m.title; $('#mby').textContent = c.m.by; $('#mnote').textContent = c.m.note;
@@ -472,7 +483,7 @@ function deepReading(c, o) {
     const tightest = A.aspects[0]; if (tightest) li(`Tightest aspect: ${THE(tightest.a)} ${tightest.aspect} ${THE(tightest.b)} (${tightest.orb.toFixed(1)}°).`);
     b.append(ul); wrap.append(b);
   }
-  wrap.append(el('h3', '', 'The reading, in depth'));
+  wrap.append(el('h2', '', 'The reading, in depth'));
   // the shape of the chart
   const shape = [];
   if (A.asc) shape.push(`Rising sign ${A.asc.sign}, ${ELEM_Q[A.asc.elem].split(':')[0]}, ${A.asc.mode}. The 1st place is ${SKY.HOUSE[0]}: how ${lower === 'your' ? 'you meet' : 'this chart meets'} the world.`);
@@ -490,7 +501,7 @@ function deepReading(c, o) {
     wrap.append(sec('Patterns', A.patterns.map((x) => x.kind).join(', '), pp, 'Pattern names (stellium, grand trine, T-square) are 20th-century; the tradition reads their parts aspect by aspect.'));
   }
   // each planet
-  wrap.append(el('h3', '', 'Planet by planet'));
+  wrap.append(el('h2', '', 'Planet by planet'));
   const sym = (n) => (n > 0 ? '+' + n : String(n));
   for (const p of A.planets) {
     const d = el('details'), sm = el('summary'); sm.append(el('span', 'pg', PG(p.k)), el('span', '', p.k));
@@ -558,7 +569,7 @@ function renderCharts() {
     b.textContent = TAB[t] || (t === me() ? `${nm(t)} (you)` : nm(t));
     b.addEventListener('click', () => { chartTab = t; renderCharts(); }); tabs.append(b);
   }
-  { const on = tabs.querySelector('.tab.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - 24); }
+  { const on = tabs.querySelector('.tab.on'); if (on) { const r = on.getBoundingClientRect(), tr = tabs.getBoundingClientRect(); if (r.left < tr.left || r.right > tr.right) tabs.scrollLeft += r.left - tr.left - 24; } }
   const body = $('#chartBody'); body.textContent = '';
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '-14 -14 328 328'); svg.setAttribute('class', 'wheel'); svg.setAttribute('role', 'img');
@@ -592,7 +603,7 @@ function renderCharts() {
     const ul = el('ul', 'srcs'); for (const x of L) { const li = el('li'); li.append(el('b', '', `Your ${x.a} and ${T}'s ${x.b}: `), `${x.kind}${x.approx ? ' (approximate)' : ''}${x.kind === 'trine' || x.kind === 'sextile' ? ', harmonious in Ptolemy\'s sense' : ''}`); ul.append(li); }
     lp.push(ul, good.length ? `${['', 'One', 'Two', 'Three', 'All four'][good.length]} of the four pairs ${good.length === 1 ? 'meets' : 'meet'} Ptolemy's test${good.some((x) => x.a !== x.b) ? ', including a Sun with a Moon, the pairing he weighs most' : ''}.` : 'None of the four pairs meets his test by sign; he wrote of it as one sign among many, and other contacts below carry the conversation.');
     const S = (t, sm, paras, cite, open) => { const d = el('details'); if (open) d.open = true; const s = el('summary'); s.append(el('span', '', t)); if (sm) s.append(el('small', '', sm)); d.append(s); for (const p of paras) d.append(typeof p === 'string' ? el('p', '', p) : p); if (cite) d.append(el('p', 'cite', cite)); return d; };
-    deep.append(el('h3', '', 'Where your charts meet'), S('Your Sun and Moon, and ' + T + '\'s', `${good.length} of 4 in harmony`, lp, 'Ptolemy, Tetrabiblos IV.5, "Of Marriage", trans. Robbins (1940).', true));
+    deep.append(el('h2', '', 'Where your charts meet'), S('Your Sun and Moon, and ' + T + '\'s', `${good.length} of 4 in harmony`, lp, 'Ptolemy, Tetrabiblos IV.5, "Of Marriage", trans. Robbins (1940).', true));
     // aspects
     const seenInv = new Set();
     const ap = syn.map((x) => { const d = el('div', 'tr'); d.append(el('b', '', `Your ${x.a} ${x.aspect} ${T}'s ${x.b} (${x.orb.toFixed(1)}°)`), el('p', '', `The tradition reads this as your ${NOUN[x.a]} and ${T}'s ${NOUN[x.b]} ${x.verb}.`)); if (!seenInv.has(x.aspect)) { seenInv.add(x.aspect); d.append(el('p', 'inv', x.invite)); } return d; });
@@ -1031,7 +1042,7 @@ function openOverview() {
     sum.together = sealed ? `${nm(them())} sealed ${sealed === 1 ? 'a letter' : sealed + ' letters'} for you` : 'Heartbeat, breath, letters';
     sum.sky = $('#moonSub').textContent || 'Tonight\'s moon and transits';
     const ch = charts(), pf = ch[me()] && SKY.profection(ch[me()], today);
-    sum.charts = pf ? `Your ${pf.houseName.replace(' ', '-')} year, ruled by ${pf.lord}` : ch.comp ? 'Both charts and your composite' : 'Add birth details to draw them';
+    sum.charts = pf ? `Your ${pf.houseName.replace(' ', '-')} year, ruled by ${THE(pf.lord)}` : ch.comp ? 'Both charts and your composite' : 'Add birth details to draw them';
     sum.base = 'Your book of days, sharing, dates';
   } catch (e) {}
   for (const c of document.querySelectorAll('.ovcard')) { c.querySelector('.ovsum').textContent = sum[c.dataset.go] || ''; c.classList.toggle('cur', c.dataset.go === face); }
@@ -1075,8 +1086,14 @@ $('#editForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const s = buildSettings({ start: $('#eStart').value, nMe: $('#eMe').value, nThem: $('#eThem').value, bdThem: $('#eBdThem').value, bdMe: $('#eBdMe').value, anni: $('#eAnni').value, meW: me(), themW: them() });
   if (!okKey(s.start)) return;
-  settings = s; document.activeElement.blur(); render(); toast('Saved.');
-  if (couple.local) saveLocal(); else api('POST', { action: 'settings', settings: s }).catch(() => toast('That didn\'t save. Try again.'));
+  document.activeElement.blur();
+  if (!couple.local) {
+    const btn = $('#editForm button[type=submit]'); btn.disabled = true; settingsPending++;
+    try { await api('POST', { action: 'settings', settings: s }); }
+    catch (err) { toast('That didn\'t save. Check your connection and try again.'); return; }
+    finally { settingsPending--; btn.disabled = false; }
+  }
+  settings = s; if (couple.local) saveLocal(); render(); toast('Saved.');
 });
 $('#whoA').addEventListener('change', () => setWho('a'));
 $('#whoB').addEventListener('change', () => setWho('b'));

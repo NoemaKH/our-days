@@ -49,7 +49,7 @@ document.dispatchEvent(new Event('visibilitychange'));await wait(600);document.q
 const st4=await (await fetch('/api/couple',{headers:{'x-couple':code}})).json();R.savedBirthA=st4.settings.births&&st4.settings.births.a&&(st4.settings.births.a.date+' '+st4.settings.births.a.time+' '+st4.settings.births.a.place.name);}R.benYear=(()=>{const f=document.querySelector('#birthPeople .bperson[data-w="b"]');return f&&f.querySelector('.byear')?f.querySelector('.byear').value+'|'+f.querySelector('label').textContent:'none';})();bp.blur();$('#settings').open=false;}
 $('#facebar [data-go="sky"]').click();await wait(800);R.skyFace=!$('#face-sky').hidden&&$('#face-calendar').hidden&&$('#cubeName').textContent==='The sky';
 $('#cubeBtn').click();await wait(100);${process.env.STOPAT==='overview'?"throw 'stop';":''}R.ovCards=document.querySelectorAll('#overview .ovcard').length;R.ovSums=[...document.querySelectorAll('#overview .ovsum')].filter(x=>x.textContent.trim()).length;R.ovCur=(document.querySelector('#overview .ovcard.cur')||{}).dataset;R.ovCur=R.ovCur&&R.ovCur.go;
-document.querySelector('#overview .ovcard[data-go="charts"]').click();await wait(800);R.chartsFace=!$('#face-charts').hidden&&$('#overview').hidden;R.slim=document.body.classList.contains('slim')&&getComputedStyle(document.querySelector('header h1')).display==='none';R.footHidden=getComputedStyle(document.querySelector('footer')).display==='none';
+document.querySelector('#overview .ovcard[data-go="charts"]').click();await wait(800);R.chartsFace=!$('#face-charts').hidden&&$('#overview').hidden;R.slim=document.body.classList.contains('slim')&&(h=>getComputedStyle(h).display!=='none'&&h.getBoundingClientRect().width<=1)(document.querySelector('header h1'));R.footHidden=getComputedStyle(document.querySelector('footer')).display==='none';
 {const t=[...document.querySelectorAll('#chartTabs .tab')];R.tabRow=t.length===5&&new Set(t.map(x=>Math.round(x.getBoundingClientRect().top))).size===1;}
 R.small=[...document.querySelectorAll('#face-charts .tab,#face-charts summary,#facebar button')].filter(e=>e.getBoundingClientRect().height>0&&e.getBoundingClientRect().height<44).length;
 R.brief=!!document.querySelector('#chartBody .brief li');{const d=document.querySelector('#chartBody .deep details:not([open]) .derive');R.derive=d?d.children.length:0;}R.meter=document.querySelectorAll('#chartBody .meter').length;R.ask=document.querySelectorAll('#chartBody .ask').length;
@@ -66,16 +66,25 @@ $('#lbody').value='Dear Ben, SEALED-TEXT';$('#lseal').click();await wait(500);R.
 const b3=new Date(n.getFullYear(),n.getMonth(),n.getDate()+3),o3=b3.getFullYear()+'-'+String(b3.getMonth()+1).padStart(2,'0')+'-'+String(b3.getDate()).padStart(2,'0');
 await post({action:'letter',who:'b',opens:o3,tz:b3.getTimezoneOffset(),body:'for ada'});document.dispatchEvent(new Event('visibilitychange'));await wait(500);R.lettersText2=$('#letters').textContent;
 const st2=await (await fetch('/api/couple',{headers:{'x-couple':code}})).text();R.leak=st2.includes('SEALED-TEXT')||st2.includes('for ada');R.lettersCount=JSON.parse(st2).letters.length;R.durA=(JSON.parse(st2).marks.find(m=>m.who==='a')||{}).dur;R.touchA=!!JSON.parse(st2).touches.a;
+R.noToken=!document.body.textContent.includes('{them}');R.spCard=!$('#specialCard').hidden&&/first year/.test($('#spText').textContent)&&/Day one/.test($('#ptext').textContent)&&!$('#banner').hidden;R.noteUnderPrompt=!!$('#promptCard #notebox');R.streak=$('#sStreak').textContent;
+{const of=window.fetch;window.fetch=()=>Promise.reject(new Error('offline'));$('#eMe').value='Zed';$('#editForm').requestSubmit();await wait(400);R.saveFailToast=$('#toast').textContent;R.nameKept=!document.body.textContent.includes('Zed');window.fetch=of;$('#eMe').value='Ada';}
 location.hash='#join-'+code;await wait(900);R.ownInviteToast=$('#toast').textContent;R.whoAfterOwnInvite=JSON.parse(localStorage.getItem('ourdays.couple')).who;R.nextAfter=$('#next').textContent;R.joinShown=!$('#join').hidden;
 $('#whoB').checked=true;$('#whoB').dispatchEvent(new Event('change'));await wait(600);R.nextAsB=$('#next').textContent;
 $('#whoA').checked=true;$('#whoA').dispatchEvent(new Event('change'));await wait(600);R.whoBack=JSON.parse(localStorage.getItem('ourdays.couple')).who;
+{const cur=JSON.parse(await (await fetch('/api/couple',{headers:{'x-couple':code}})).text()).settings;const ds=new Date(n.getFullYear(),n.getMonth(),n.getDate()-10),d5=new Date(ds.getFullYear(),ds.getMonth(),ds.getDate()+4);const f=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
+const ns=Object.assign({},cur,{start:f(ds),dates:(cur.dates||[]).filter(x=>x.kind!=='birthday').concat({md:f(d5).slice(5),kind:'birthday',who:'a'})});
+await post({action:'settings',settings:ns});document.dispatchEvent(new Event('visibilitychange'));await wait(700);
+const g=document.querySelector('#grid button[data-k="'+f(d5)+'"]');R.d5btn=!!g;g&&g.click();await wait(700);
+R.fillDay=/Ben/.test($('#ptext').textContent)&&!/\{them\}/.test($('#ptext').textContent);R.fillSelf=/It's your birthday\. Write Ben/.test($('#spText').textContent);R.noToken=!document.body.textContent.includes('{them}');}
 R.pageWide=document.documentElement.scrollWidth>document.documentElement.clientWidth;R.vw=innerWidth;
 ${process.env.FULLPRINT ? "$('#print').classList.remove('live');document.querySelectorAll('#print .pin').forEach(p=>p.classList.add('on'));$('#wash').setAttribute('opacity','0');document.querySelector('.printcard').scrollIntoView();" : ''}
+${process.env.AXE ? "await new Promise(r=>{const sc=document.createElement('script');sc.src='/__axe.js';sc.onload=r;document.head.append(sc);});R.axe={};for(const f of ['day','calendar','together','sky','charts','base']){$('#facebar [data-go=\"'+f+'\"]').click();await wait(800);document.querySelectorAll('.deep details').forEach(d=>d.open=true);const res=await axe.run(document,{resultTypes:['violations']});R.axe[f]=res.violations.map(v=>v.id+'/'+v.impact+'/'+v.nodes.length+' '+v.nodes.slice(0,2).map(n=>n.target.join(' ')).join(' ; '));}" : ''}
 }catch(e){R.error=String(e&&e.stack||e)}
 const p=document.createElement('pre');p.id='__r';p.hidden=true;p.textContent=JSON.stringify(R);document.body.append(p);if(parent!==window)parent.postMessage(JSON.stringify(R),'*');})();`;
 const origListeners = server.listeners('request');
 server.removeAllListeners('request');
 server.on('request', (req, res) => {
+  if (req.url === '/__axe.js' && process.env.AXE) { res.setHeader('Content-Type', 'text/javascript'); return res.end(fs.readFileSync(process.env.AXE)); }
   if (req.url === '/__steps.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(steps); }
   if (req.url === '/__frame') { res.setHeader('Content-Type', 'text/html'); return res.end(`<!DOCTYPE html><body style="margin:0"><iframe src="/__test" style="width:${process.env.FRAME}px;height:${process.env.FRAMEH||1800}px;border:0"></iframe><script>addEventListener('message',e=>{const p=document.createElement('pre');p.id='__r';p.hidden=true;p.textContent=e.data;document.body.append(p)})</script></body>`); }
   if (req.url === '/__test') { const h = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').replace('</body>', '<script>window.addEventListener("load",()=>setTimeout(()=>{const s=document.createElement("script");s.src="/__steps.js";document.body.append(s)},300))</script></body>'); res.setHeader('Content-Type', 'text/html'); return res.end(h); }
@@ -85,7 +94,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/${process.env.FRAME ? '__frame' : '__test'}`;
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'od-e2e-'));
 const width = +(process.env.WIDTH || 390);
-const out = await new Promise((resolve) => cp.execFile(CHROME, ['--headless=new', '--disable-gpu', `--user-data-dir=${prof}`, ...(process.env.DPR ? [`--force-device-scale-factor=${process.env.DPR}`] : []), `--window-size=${width},${process.env.HEIGHT || 1800}`, '--virtual-time-budget=20000', ...(process.env.SHOT ? [`--screenshot=${process.env.SHOT}`] : ['--dump-dom']), url], { maxBuffer: 1 << 26, timeout: 120000 }, (e, so) => resolve(so || '')));
+const out = await new Promise((resolve) => cp.execFile(CHROME, ['--headless=new', '--disable-gpu', `--user-data-dir=${prof}`, ...(process.env.DPR ? [`--force-device-scale-factor=${process.env.DPR}`] : []), `--window-size=${width},${process.env.HEIGHT || 1800}`, `--virtual-time-budget=${process.env.BUDGET || 40000}`, ...(process.env.SHOT ? [`--screenshot=${process.env.SHOT}`] : ['--dump-dom']), url], { maxBuffer: 1 << 26, timeout: 120000 }, (e, so) => resolve(so || '')));
 server.close(); fs.rmSync(prof, { recursive: true, force: true });
 if (process.env.SHOT) { console.log('screenshot: ' + process.env.SHOT); process.exit(0); }
 const m = /<pre id="__r" hidden="">([\s\S]*?)<\/pre>/.exec(out);
@@ -135,6 +144,11 @@ const checks = [
   [/on its way to Ben/.test(R.sentToast || '') && R.touchA, 'your heartbeat is sent'],
   [R.writeBtn && /Sealed\. It opens on/.test(R.sealToast || '') && /Your letter is sealed/.test(R.lettersText || ''), 'a letter seals'],
   [/Ben sealed a letter for you/.test(R.lettersText2 || '') && R.lettersCount === 2 && !R.leak, "Ben's sealed letter is announced, and no sealed text reaches the phone"],
+  [R.d5btn && R.fillDay && R.fillSelf && R.noToken, 'prompts name the other person on each phone; the birthday person gets their own prompt'],
+  [R.spCard, 'a special day keeps its own numbered words and adds the special card beside them'],
+  [R.noteUnderPrompt, 'the reflection sits under the prompt it answers'],
+  [R.streak === '1', 'the streak counts days you both crossed off'],
+  [/didn.t save/.test(R.saveFailToast || '') && R.nameKept, 'a failed settings save says so and changes nothing'],
   [!R.pageWide, 'no sideways scroll'], [!R.error, 'no script error']
 ];
 let f = 0; for (const [ok, label] of checks) { console.log((ok ? 'PASS ' : 'FAIL ') + label); if (!ok) f++; }
