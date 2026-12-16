@@ -76,6 +76,13 @@ const ns=Object.assign({},cur,{start:f(ds),dates:(cur.dates||[]).filter(x=>x.kin
 await post({action:'settings',settings:ns});document.dispatchEvent(new Event('visibilitychange'));await wait(700);
 const g=document.querySelector('#grid button[data-k="'+f(d5)+'"]');R.d5btn=!!g;g&&g.click();await wait(700);
 R.fillDay=/Ben/.test($('#ptext').textContent)&&!/\{them\}/.test($('#ptext').textContent);R.fillSelf=/It's your birthday\. Write Ben/.test($('#spText').textContent);R.noToken=!document.body.textContent.includes('{them}');}
+{document.querySelector('#facebar button[data-go="charts"]').click();await wait(900);const tb=document.querySelector('#chartTabs .tab');tb&&tb.click();await wait(300);
+const ds=[...document.querySelectorAll('#face-charts .deep details')],d=ds[ds.length-1];R.det=!!d;
+if(d){const t=d.querySelector('summary').textContent;d.open=true;d.scrollIntoView();await wait(150);const y=window.scrollY;R.detY=y;
+document.dispatchEvent(new Event('visibilitychange'));await wait(700);R.sameNode=d.isConnected&&d.open&&Math.abs(window.scrollY-y)<=2;
+await post({action:'touch',who:'b'});document.dispatchEvent(new Event('visibilitychange'));await wait(900);
+const d2=[...document.querySelectorAll('#face-charts .deep details')].find(x=>x.querySelector('summary').textContent===t);
+R.rebuilt=!d.isConnected;R.keptOpen=!!d2&&d2.open;R.scrollKept=Math.abs(window.scrollY-y)<=2;}}
 R.pageWide=document.documentElement.scrollWidth>document.documentElement.clientWidth;R.vw=innerWidth;
 ${process.env.FULLPRINT ? "$('#print').classList.remove('live');document.querySelectorAll('#print .pin').forEach(p=>p.classList.add('on'));$('#wash').setAttribute('opacity','0');document.querySelector('.printcard').scrollIntoView();" : ''}
 ${process.env.AXE ? "await new Promise(r=>{const sc=document.createElement('script');sc.src='/__axe.js';sc.onload=r;document.head.append(sc);});R.axe={};for(const f of ['day','calendar','together','sky','charts','base']){$('#facebar [data-go=\"'+f+'\"]').click();await wait(800);document.querySelectorAll('.deep details').forEach(d=>d.open=true);const res=await axe.run(document,{resultTypes:['violations']});R.axe[f]=res.violations.map(v=>v.id+'/'+v.impact+'/'+v.nodes.length+' '+v.nodes.slice(0,2).map(n=>n.target.join(' ')).join(' ; '));}" : ''}
@@ -149,6 +156,8 @@ const checks = [
   [R.noteUnderPrompt, 'the reflection sits under the prompt it answers'],
   [R.streak === '1', 'the streak counts days you both crossed off'],
   [/didn.t save/.test(R.saveFailToast || '') && R.nameKept, 'a failed settings save says so and changes nothing'],
+  [R.det && R.detY > 300 && R.sameNode, 'a refresh with nothing new leaves the page untouched: open section stays open, no scroll'],
+  [R.rebuilt && R.keptOpen && R.scrollKept, 'a refresh with news redraws without closing open sections or moving the page'],
   [!R.pageWide, 'no sideways scroll'], [!R.error, 'no script error']
 ];
 let f = 0; for (const [ok, label] of checks) { console.log((ok ? 'PASS ' : 'FAIL ') + label); if (!ok) f++; }

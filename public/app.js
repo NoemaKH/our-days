@@ -229,7 +229,23 @@ function renderSettings() {
   $('#eStart').value = settings.start; $('#eBdThem').value = md(them(), 'birthday'); $('#eBdMe').value = md(me(), 'birthday'); $('#eAnni').value = md('', 'anniversary');
 }
 
-function render() { renderHeader(); renderGrid(); renderContent(); renderSettings(); renderPrint(); renderBeat(); renderThanks(); renderLetters(); renderCharts(); renderBirthForm(); if (typeof renderDots === 'function' && settings) renderDots(); }
+// Redraws rebuild whole sections. Remember which ones are open (by face, chart tab and title)
+// and put them back, so an update never closes what someone is reading.
+const detKey = (d) => { const sm = d.querySelector(':scope > summary'), f = d.closest('.face'); return sm && f ? `${f.id}|${f.id === 'face-charts' ? chartTab : ''}|${sm.textContent.trim()}` : ''; };
+function render() {
+  const keep = new Map(); for (const d of document.querySelectorAll('#app details')) { const k = detKey(d); if (k) keep.set(k, d.open); }
+  draw();
+  for (const d of document.querySelectorAll('#app details')) { const k = detKey(d); if (keep.has(k) && d.open !== keep.get(k)) d.open = keep.get(k); }
+}
+// Background refresh: skip it when nothing changed, and hold the reader's place when it did.
+let lastSig = '';
+async function refresh(force) {
+  const st = await api('GET'), sig = JSON.stringify(Object.assign({}, st, { now: 0 }));
+  if (sig === lastSig && !force) return; lastSig = sig;
+  const y = window.scrollY; absorb(st); render();
+  if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+}
+function draw() { renderHeader(); renderGrid(); renderContent(); renderSettings(); renderPrint(); renderBeat(); renderThanks(); renderLetters(); renderCharts(); renderBirthForm(); if (typeof renderDots === 'function' && settings) renderDots(); }
 
 function showSync() {
   const s = $('#sync'); s.hidden = false;
@@ -1148,13 +1164,13 @@ async function start() {
   if (!couple.local) {
     if (theirs(tkey) && !mine(tkey)) setTimeout(() => toast(`${nm(them())} drew their half today. Yours makes the X.`), 500);
     clearInterval(pollT);
-    pollT = setInterval(async () => { if (document.hidden || pts || holding) return; try { absorb(await api('GET')); render(); } catch (e) {} }, 12000);
+    pollT = setInterval(async () => { if (document.hidden || pts || holding) return; try { await refresh(); } catch (e) {} }, 12000);
   }
 }
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !couple || !settings) return;
   const old = tkey; setToday(); if (old !== tkey && sel === old) select(tkey);
-  if (!couple.local) { try { absorb(await api('GET')); render(); } catch (e) {} }
+  if (!couple.local) { try { await refresh(old !== tkey); } catch (e) {} }
 });
 window.addEventListener('hashchange', handleHash);
 
