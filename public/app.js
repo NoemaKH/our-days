@@ -41,8 +41,10 @@ async function api(method, body) {
   return r.json();
 }
 function cleanMark(v) { return { path: okPath(v.path) ? v.path.trim() : '', dir: v.dir === 'a' || v.dir === 'b' ? v.dir : '', note: String(v.note || '').slice(0, 2000), at: Number(v.at) || 0, dur: Math.max(0, Math.min(20000, Number(v.dur) || 0)) }; }
+let settingsPending = 0; // a save in flight: a refresh must not put the old settings back
+let birthDirty = false;   // typed into the birth form and not yet saved
 function absorb(state) {
-  settings = state.settings; shared = !!state.shared;
+  if (!settingsPending) settings = state.settings; shared = !!state.shared;
   const next = {};
   for (const m of state.marks || []) if (okKey(m.day) && (m.who === 'a' || m.who === 'b')) (next[m.day] ??= {})[m.who] = cleanMark(m);
   // keep a note being typed from being overwritten by a poll
@@ -446,7 +448,7 @@ let cities = null, citiesP = null;
 const fold = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function loadCities() { if (!citiesP) citiesP = fetch('/vendor/cities.json').then((r) => r.json()).then((d) => { cities = d; cities.k = d.c.map((x) => fold(x[0])); return d; }); return citiesP; }
 function renderBirthForm() {
-  const box = $('#birthPeople'); if (box.contains(document.activeElement)) return;
+  const box = $('#birthPeople'); if (birthDirty || box.contains(document.activeElement)) return;
   box.textContent = '';
   for (const w of [me(), them()]) {
     const b = (settings.births || {})[w] || {}, f = document.createElement('div'); f.className = 'bperson'; f.dataset.w = w;
@@ -476,7 +478,9 @@ function renderBirthForm() {
     box.append(f);
   }
 }
-$('#birthForm').addEventListener('submit', (e) => {
+$('#birthPeople').addEventListener('input', () => { birthDirty = true; });
+$('#birthPeople').addEventListener('click', (e) => { if (e.target.closest('.bopt')) birthDirty = true; });
+$('#birthForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const births = Object.assign({}, settings.births || {}); let bad = '';
   for (const f of document.querySelectorAll('#birthPeople .bperson')) {
@@ -491,8 +495,17 @@ $('#birthForm').addEventListener('submit', (e) => {
     if (!f.dataset.md) { settings.dates = (settings.dates || []).filter((d) => !(d.kind === 'birthday' && d.who === w)).concat({ md: date.slice(5), kind: 'birthday', who: w }); }
   }
   if (bad) { toast(bad); return; }
-  settings = Object.assign({}, settings, { births }); chartKey = ''; document.activeElement.blur(); render(); toast('Saved. Your charts are drawn.');
-  if (couple.local) saveLocal(); else api('POST', { action: 'settings', settings }).catch(() => toast('That didn\'t save. Try again.'));
+  const next = Object.assign({}, settings, { births }), btn = $('#birthForm button[type=submit]');
+  document.activeElement.blur();
+  if (!couple.local) {
+    btn.disabled = true; settingsPending++;
+    try { await api('POST', { action: 'settings', settings: next }); }
+    catch (err) { settingsPending--; btn.disabled = false; toast(err.status === 400 ? 'Those birth details weren\'t accepted. Check the year and pick the place from the list.' : 'That didn\'t save. Check your connection and try again; what you typed is still here.'); return; }
+    settingsPending--; btn.disabled = false;
+  }
+  settings = next; birthDirty = false; chartKey = ''; if (couple.local) saveLocal(); render();
+  const n = Object.keys(births).length;
+  toast(n === 2 ? 'Saved. Both charts are drawn, on the Charts face.' : n === 1 ? 'Saved. One chart is drawn; add the other to see them together.' : 'Saved.');
 });
 
 // ---------- the print: one leaflet develops for each day you both crossed off ----------
