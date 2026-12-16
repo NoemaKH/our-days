@@ -427,6 +427,13 @@ function wheel(rings, base, lines) {
 // ---------- in-depth readings: each claim from the tradition's own texts ----------
 const NOUN = { Sun: 'heart', Moon: 'feelings', Mercury: 'words', Venus: 'love', Mars: 'desire', Jupiter: 'generosity', Saturn: 'commitment', Ascendant: 'way of meeting the world' };
 const THE = (k) => (k === 'Sun' || k === 'Moon' ? 'the ' + k : k), CAP = (t) => t[0].toUpperCase() + t.slice(1);
+const ESS = { Sun: 'a heart', Moon: 'feeling', Mercury: 'a mind', Venus: 'love', Mars: 'desire', Jupiter: 'generosity', Saturn: 'commitment' };
+const ELEM_ADJ = { fire: 'warm and quick', earth: 'grounded and practical', air: 'social and articulate', water: 'deep and tender' };
+const MODE_ADJ = { cardinal: 'quick to begin', fixed: 'steady once given', mutable: 'ready to adapt' };
+const HOUSE_SHORT = ['the self', 'resources', 'words and kin', 'home and roots', 'pleasure and creativity', 'daily work and care', 'partnership', 'shared depths', 'meaning and far journeys', 'one\'s calling', 'friendship and hope', 'solitude and retreat'];
+const ASK = { Sun: 'What are you most proud of becoming lately?', Moon: 'What helps you feel safe at the end of a day?', Mercury: 'What have you been thinking about that you haven\'t said yet?', Venus: 'What has felt sweet to you this week?', Mars: 'What do you want right now, said plainly?', Jupiter: 'Where would you like more room to grow?', Saturn: 'What are you building that takes patience?' };
+const ASYM = { conjunct: '☌', sextile: '⚹', square: '□', trine: '△', opposite: '☍' };
+const ANG_Q = { angular: 'an angular place, where the tradition says a planet acts most visibly', succedent: 'a succedent place, where it acts with moderate strength', cadent: 'a cadent place, where it acts more quietly or behind the scenes' };
 const LONG = { Sun: 'the heart, vitality and purpose', Moon: 'feeling, the body, needs and the rhythm of daily life', Mercury: 'the mind, speech and how one learns', Venus: 'love, pleasure, beauty and what feels sweet', Mars: 'desire, drive, courage and anger', Jupiter: 'generosity, faith, growth and good fortune', Saturn: 'commitment, limits, time and endurance' };
 const ELEM_Q = { fire: 'fire, hot and dry: warmth, initiative, courage', earth: 'earth, cold and dry: steadiness, the senses, building', air: 'air, hot and moist: words, ideas, connection', water: 'water, cold and moist: feeling, memory, devotion' };
 const MODE_Q = { cardinal: 'cardinal (Ptolemy\'s "solstitial" or "equinoctial"), a sign that begins things', fixed: 'fixed (Ptolemy\'s "solid"), a sign that holds and endures', mutable: 'mutable (Ptolemy\'s "bicorporeal"), a sign that bends and bridges' };
@@ -454,6 +461,17 @@ function deepReading(c, o) {
     for (const t of paras) d.append(typeof t === 'string' ? el('p', '', t) : t); if (cite) d.append(el('p', 'cite', cite)); return d;
   };
   const lower = o.pos === 'Your' ? 'your' : o.pos;
+  {
+    const best = A.planets.slice().sort((x, y) => y.fort.score - x.fort.score), top = best[0], low = best[best.length - 1];
+    const mx = Math.max(...Object.values(A.elems)), lead = Object.keys(A.elems).filter((e) => A.elems[e] === mx), modeTop = Object.keys(A.modes).sort((x, y) => A.modes[y] - A.modes[x])[0];
+    const b = el('div', 'brief'); b.append(el('p', 'keye', 'In brief'));
+    const ul = el('ul'), li = (t) => ul.append(el('li', '', t));
+    if (A.ruler) li(`Chart ruler: ${THE(A.ruler.k)} in ${A.ruler.sign}, ${SKY.ORD(A.ruler.house)} place (${HOUSE_SHORT[A.ruler.house - 1]}).`);
+    li(`Strongest by sign: ${THE(top.k)} (${top.fort.score > 0 ? '+' : ''}${top.fort.score}${top.dignity ? ', ' + DIG_Q[top.dignity][0] : ''}).${low.fort.score < 0 ? ` Most challenged: ${THE(low.k)} (${low.fort.score}, ${DIG_Q[low.dignity] ? DIG_Q[low.dignity][0] : 'debilitated'}).` : ''}`);
+    li(`Emphasis: ${lead.join(' and ')}, ${modeTop}${A.sect ? `, a ${A.sect} chart` : ''}${A.patterns.length ? `; ${A.patterns.map((x) => x.kind === 'stellium' ? `stellium in ${x.sign}` : x.kind).join(', ')}` : ''}.`);
+    const tightest = A.aspects[0]; if (tightest) li(`Tightest aspect: ${THE(tightest.a)} ${tightest.aspect} ${THE(tightest.b)} (${tightest.orb.toFixed(1)}°).`);
+    b.append(ul); wrap.append(b);
+  }
   wrap.append(el('h3', '', 'The reading, in depth'));
   // the shape of the chart
   const shape = [];
@@ -466,24 +484,51 @@ function deepReading(c, o) {
   const lead = Object.keys(A.elems).filter((e) => A.elems[e] === mx), none = ['fire', 'earth', 'air', 'water'].filter((e) => !A.elems[e]);
   shape.push(bars, `Of the seven planets, most stand in ${lead.join(' and ')} (${lead.map((e) => ELEM_Q[e].split(': ')[1]).join('; ')}).${none.length ? ` None in ${none.join(' or ')}: the tradition reads a missing element as a quality to reach for, often through a partner.` : ''} By mode: ${['cardinal', 'fixed', 'mutable'].map((m) => `${A.modes[m] || 0} ${m}`).join(', ')}.`);
   wrap.append(sec('The shape of the chart', A.sect ? `${A.sect} chart` : '', shape, [CITE.signs, A.sect ? CITE.sect : ''].join(' '), true));
+  // patterns
+  if (A.patterns.length) {
+    const pp = A.patterns.map((x) => x.kind === 'stellium' ? `A stellium in ${x.sign}: ${x.planets.map(THE).join(', ')} gathered in one sign, so its matters carry extra weight.` : x.kind === 'grand trine' ? `A grand trine: ${x.planets.map(THE).join(', ')}, each trine the others, an easy circuit of gifts that can be taken for granted.` : `A T-square: ${THE(x.planets[0])} opposite ${THE(x.planets[1])}, both square ${THE(x.apex)}, where the tension gathers and asks to be worked.`);
+    wrap.append(sec('Patterns', A.patterns.map((x) => x.kind).join(', '), pp, 'Pattern names (stellium, grand trine, T-square) are 20th-century; the tradition reads their parts aspect by aspect.'));
+  }
   // each planet
   wrap.append(el('h3', '', 'Planet by planet'));
+  const sym = (n) => (n > 0 ? '+' + n : String(n));
   for (const p of A.planets) {
-    const tags = []; const paras = [];
-    paras.push(`${CAP(THE(p.k))} signifies ${LONG[p.k]}. In ${p.sign}: ${ELEM_Q[p.elem]}; ${MODE_Q[p.mode]}.`);
-    if (p.house) paras.push(`It falls in the ${SKY.ORD(p.house)} place: ${SKY.HOUSE[p.house - 1]}. The tradition reads ${p.k === 'Sun' || p.k === 'Moon' ? 'a light' : 'a planet'} here as drawing its matters into that part of life.`);
-    if (p.dignity) paras.push(DIG_Q[p.dignity][2]);
-    if (p.ruler !== p.k) { const rp = A.planets.find((x) => x.k === p.ruler); paras.push(`${p.sign} is ruled by ${THE(p.ruler)}, in ${rp.sign}${rp.house ? ` (${SKY.ORD(rp.house)} place)` : ''}: the tradition says ${THE(p.k)} answers to ${THE(p.ruler)}, so ${LONG[p.k].split(',')[0]} is coloured by ${LONG[p.ruler].split(',')[0]}.`); }
+    const d = el('details'), sm = el('summary'); sm.append(el('span', 'pg', PG(p.k)), el('span', '', p.k));
+    if (p.dignity) sm.append(el('span', 'tag ' + DIG_Q[p.dignity][1], DIG_Q[p.dignity][0]));
+    sm.append(el('small', '', `${p.sign}${p.house ? ` · ${SKY.ORD(p.house)}` : ''}`)); d.append(sm);
+    // essence
+    d.append(el('p', 'ess', `${CAP(THE(p.k))} in ${p.sign}${p.house ? `, ${SKY.ORD(p.house)} place` : ''}: ${ESS[p.k]} that is ${ELEM_ADJ[p.elem]} and ${MODE_ADJ[p.mode]}${p.house ? `, turned toward ${HOUSE_SHORT[p.house - 1]}` : ''}.`));
+    // strength meter (Lilly's points; terms and faces not counted)
+    const f = p.fort, m = el('div', 'meter'), bar = el('span', 'mbar'), fill = el('i');
+    const pct = Math.max(-9, Math.min(9, f.score)) / 9 * 50; fill.style.left = (pct < 0 ? 50 + pct : 50) + '%'; fill.style.width = Math.abs(pct) + '%'; fill.className = f.score > 0 ? 'up' : f.score < 0 ? 'down' : '';
+    bar.append(fill); m.append(el('span', 'mlab', 'Strength by sign'), bar, el('b', '', f.score ? sym(f.score) : '0'));
+    d.append(m, el('p', 'mnote', f.parts.length ? f.parts.map((x) => `${x[0]} ${sym(x[1])}`).join(' · ') : 'no major dignity or debility here'));
+    // derivation
+    d.append(el('p', 'dh', 'How it\'s derived'));
+    const ol = el('ol', 'derive'), li = (t) => ol.append(el('li', '', t));
+    li(`Position: ${p.deg}°${String(p.min).padStart(2, '0')}′ ${p.sign}, measured along the ecliptic from the spring equinox (the tropical zodiac).${p.k === 'Moon' && (!c.timeKnown || c.moonApprox) ? ' Approximate: the Moon moves about 13° a day.' : ''}`);
+    li(`${p.sign} is ${ELEM_Q[p.elem]}; it is ${MODE_Q[p.mode]}. ${CAP(THE(p.k))} signifies ${LONG[p.k]}.`);
+    if (p.house) li(`${p.house === 1 ? `${p.sign} is the rising sign itself` : `${p.sign} is the ${SKY.ORD(p.house)} sign counting from the rising sign, ${A.asc.sign}`}, so ${THE(p.k)} is in whole-sign place ${p.house}: ${SKY.HOUSE[p.house - 1]}. It is ${ANG_Q[p.angularity]}.`);
+    li(`Dignity: ${p.sign} is ruled by ${THE(p.ruler)}${f.parts.some((x) => x[0] === 'exaltation') ? `, and it is ${THE(p.k)}'s exaltation` : ''}; its triplicity ruler ${A.sect ? `by ${A.sect}` : '(by day or by night; no sect without a birth time)'} is ${f.tripRuler.split(' or ').map(THE).join(' or ')}. ${f.parts.length ? `So ${THE(p.k)} scores ${f.parts.map((x) => `${sym(x[1])} for ${x[0]}`).join(', ')}: ${sym(f.score)}.` : `${CAP(THE(p.k))} holds none of these here, so it scores 0 before terms and faces.`}${p.dignity ? ' ' + DIG_Q[p.dignity][2] : ''}`);
+    if (p.ruler !== p.k) { const rp = A.planets.find((x) => x.k === p.ruler); li(`Its ruler, ${THE(p.ruler)}, stands in ${rp.sign}${rp.house ? `, the ${SKY.ORD(rp.house)} place` : ''} (strength ${sym(rp.fort.score)}). The tradition says ${THE(p.k)} answers to ${THE(p.ruler)}, so ${LONG[p.k].split(',')[0]} is coloured by ${LONG[p.ruler].split(',')[0]}${rp.house ? `, and reaches into ${HOUSE_SHORT[rp.house - 1]}` : ''}.`); }
+    else li(`${CAP(THE(p.k))} rules its own sign, so it answers to no one here.`);
+    d.append(ol);
+    // aspects as chips
     const asp = A.aspects.filter((x) => x.a === p.k || x.b === p.k);
-    if (asp.length) paras.push('Aspects: ' + asp.map((x) => `${x.a} ${x.aspect} ${x.b} (${x.orb.toFixed(1)}°), ${LONG[x.a].split(',')[0]} and ${LONG[x.b].split(',')[0]} ${x.verb}`).join('; ') + '.');
-    if (p.k === 'Moon' && (!c.timeKnown || c.moonApprox)) paras.push('Approximate: the Moon moves about 13° a day, so without both birth times its sign may differ.');
-    const sm = `${p.sign}${p.house ? ` · ${SKY.ORD(p.house)}` : ''}`;
-    const d = sec(`${p.k}`, sm, paras, '');
-    d.querySelector('summary').prepend(el('span', 'pg', PG(p.k)));
-    if (p.dignity) { const t = el('span', 'tag ' + DIG_Q[p.dignity][1], DIG_Q[p.dignity][0]); d.querySelector('summary span:not(.pg)').after(t); }
+    if (asp.length) {
+      d.append(el('p', 'dh', 'Aspects'));
+      for (const x of asp) {
+        const o = x.a === p.k ? x.b : x.a, row = el('div', 'achip ' + (x.aspect === 'square' || x.aspect === 'opposite' ? 'hard' : 'easy'));
+        const tight = x.orb <= 2 ? 'tight' : x.orb <= 5 ? 'moderate' : 'wide';
+        row.append(el('span', 'asym', `${PG(p.k)} ${ASYM[x.aspect]} ${PG(o)}`), el('b', '', `${x.aspect} ${THE(o)}`), el('small', '', `${x.orb.toFixed(1)}° orb · ${tight}`));
+        const tx = el('p', '', `${CAP(LONG[p.k].split(',')[0])} and ${LONG[o].split(',')[0]} ${x.verb}. The two are ${x.sep.toFixed(1)}° apart; a ${x.aspect === 'opposite' ? 'opposition' : x.aspect === 'conjunct' ? 'conjunction' : x.aspect} is ${x.deg}°, so the orb is ${x.orb.toFixed(1)}°: the tighter, the stronger.`);
+        row.append(tx); d.append(row);
+      }
+    }
+    if (o.kind === 'natal') { const q = el('div', 'ask'); q.append(el('p', 'keye', 'A question for the two of you'), el('p', '', ASK[p.k])); d.append(q); }
     wrap.append(d);
   }
-  const cp = document.createElement('p'); cp.className = 'cite'; cp.textContent = [CITE.planets, CITE.signs, c.timeKnown ? CITE.houses : '', CITE.dignity, CITE.aspects].filter(Boolean).join(' '); wrap.append(cp);
+  const cp = document.createElement('p'); cp.className = 'cite'; cp.textContent = [CITE.planets, CITE.signs, c.timeKnown ? CITE.houses : '', CITE.dignity, 'Strength points (domicile +5, exaltation +4, triplicity +3, detriment −5, fall −4) and triplicity rulers after Lilly\'s table of essential dignities; terms and faces are not counted here.', CITE.aspects, 'The questions are ours, not the tradition\'s.'].filter(Boolean).join(' '); wrap.append(cp);
   return wrap;
 }
 function sourcesBlock() {
@@ -508,16 +553,18 @@ function renderCharts() {
   tabs.textContent = '';
   const TAB = { us: 'Together', comp: 'Composite', dav: 'Davison' };
   for (const t of all) {
+    if (t === 'us') tabs.append(Object.assign(document.createElement('span'), { className: 'tabsep', ariaHidden: 'true' }));
     const b = document.createElement('button'); b.className = 'tab' + (t === chartTab ? ' on' : ''); b.setAttribute('aria-pressed', t === chartTab);
     b.textContent = TAB[t] || (t === me() ? `${nm(t)} (you)` : nm(t));
     b.addEventListener('click', () => { chartTab = t; renderCharts(); }); tabs.append(b);
   }
+  { const on = tabs.querySelector('.tab.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - 24); }
   const body = $('#chartBody'); body.textContent = '';
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '-14 -14 328 328'); svg.setAttribute('class', 'wheel'); svg.setAttribute('role', 'img');
   if (!have.length) { body.append(el('p', 'beatnote', 'Add birth details in Settings to draw your charts: date, time and place. Each of you can add your own.')); return; }
   const pos = (w) => (w === me() ? 'Your' : `${nm(w)}'s`), fmtP = (l) => { const p = SKY.place(l); return `${p.deg}° ${p.sign}`; };
-  const plist = (c, approx) => { const ul = el('ul', 'plist'); for (const k of Object.keys(c.pts)) { const li = el('li'); li.append(el('span', 'pg', PG(k)), el('b', '', k), ' ' + fmtP(c.pts[k]) + (k === 'Moon' && approx ? ' (approximate)' : '')); ul.append(li); } return ul; };
+  const plist = (c, approx) => { const ul = el('ul', 'plist'); for (const k of Object.keys(c.pts)) { const li = el('li'); const hs = c.timeKnown && c.ascSign != null && k !== 'Ascendant' && k !== 'Midheaven' ? ` · ${SKY.ORD(SKY.houseOf(c, c.pts[k]))}` : ''; li.append(el('span', 'pg', PG(k)), el('b', '', k + (k === 'Moon' && approx ? ' (approx.)' : '')), el('span', 'pos', fmtP(c.pts[k]) + hs)); ul.append(li); } return ul; };
   if (chartTab === 'a' || chartTab === 'b') {
     const c = ch[chartTab];
     svg.innerHTML = wheel([{ pts: c.pts, cls: chartTab === me() ? 'pm' : 'pt' }], c.timeKnown ? c.pts.Ascendant : 0, []);
@@ -525,9 +572,9 @@ function renderCharts() {
     const pf = SKY.profection(c, today);
     if (pf) {
       const f = (d) => d.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
-      const y = el('div', 'year'); y.append(el('p', 'keye', `${pos(chartTab)} year · age ${pf.age}`), el('p', 'ytitle', `${[8, 11, 18].includes(pf.house) ? 'An' : 'A'} ${pf.houseName.replace(' ', '-')} year in ${pf.sign}, ruled by ${pf.lord}`), el('p', '', `The tradition reads the ${pf.houseName} as ${pf.topic}. ${f(pf.from)} to ${f(pf.to)}. ${pf.lord}, lord of the year, is read as the planet whose condition in the chart and movements in the sky colour the whole year; when it is active, the sky card says so.`), el('p', 'cite', CITE.profection));
+      const y = el('div', 'year'); y.append(el('p', 'keye', `${pos(chartTab)} year · age ${pf.age}`), el('p', 'ytitle', `${[8, 11, 18].includes(pf.house) ? 'An' : 'A'} ${pf.houseName.replace(' ', '-')} year in ${pf.sign}, ruled by ${THE(pf.lord)}`), el('p', '', `The tradition reads the ${pf.houseName} as ${pf.topic}. ${f(pf.from)} to ${f(pf.to)}. ${CAP(THE(pf.lord))}, lord of the year, is read as the planet whose condition in the chart and movements in the sky colour the whole year; when it is active, the sky card says so.`), el('p', 'cite', CITE.profection));
       const lp = SKY.analyze(c).planets.find((x) => x.k === pf.lord);
-      if (lp) y.insertBefore(el('p', '', `In the birth chart ${pf.lord} stands in ${lp.sign}${lp.house ? `, the ${SKY.ORD(lp.house)} place (${SKY.HOUSE[lp.house - 1]})` : ''}${lp.dignity ? `, ${DIG_Q[lp.dignity][0]}` : ''}: so this year's matters run through there too.`), y.lastChild);
+      if (lp) y.insertBefore(el('p', '', `In the birth chart ${THE(pf.lord)} stands in ${lp.sign}${lp.house ? `, the ${SKY.ORD(lp.house)} place (${SKY.HOUSE[lp.house - 1]})` : ''}${lp.dignity ? `, ${DIG_Q[lp.dignity][0]}` : ''}: so this year's matters run through there too.`), y.lastChild);
       body.append(y);
     } else body.append(el('p', 'beatnote', 'Without a birth time there is no rising sign, so no houses or profection year. The Moon is approximate.'));
     body.append(deepReading(c, { pos: pos(chartTab), kind: 'natal' }));
@@ -918,6 +965,8 @@ const faceScroll = {};
 function markFace() {
   for (const b of document.querySelectorAll('#facebar button')) b.setAttribute('aria-current', b.dataset.go === face ? 'true' : 'false');
   $('#cubeName').textContent = FACE_NAME[face];
+  document.body.classList.toggle('slim', face !== 'day');
+  document.body.classList.toggle('nofoot', face !== 'day' && face !== 'base');
   renderDots();
 }
 function dir(from, to) {
@@ -996,7 +1045,12 @@ for (const c of document.querySelectorAll('.ovcard')) c.addEventListener('click'
 $('#overview').addEventListener('click', (e) => { if (e.target === $('#overview')) closeOverview(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#overview').hidden) closeOverview(); });
 
-function show(id) { for (const s of ['setup', 'invite', 'join', 'app']) $('#' + s).hidden = s !== id; }
+function show(id) {
+  for (const s of ['setup', 'invite', 'join', 'app']) $('#' + s).hidden = s !== id;
+  // the cube's controls belong to the app screen only
+  const app = id === 'app'; $('#facebar').hidden = !app; $('#cubeBtn').hidden = !app; document.body.classList.toggle('hasbar', app);
+  if (!app) document.body.classList.remove('slim', 'nofoot');
+}
 
 $('#setupForm').addEventListener('submit', async (e) => {
   e.preventDefault();

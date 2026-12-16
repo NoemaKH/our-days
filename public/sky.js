@@ -195,11 +195,42 @@
     }
     return out.sort((x, y) => x.orb - y.orb);
   }
+  // triplicity rulers [by day, by night], as in Lilly's table (water: Mars by day and by night)
+  const TRIP = { fire: ['Sun', 'Jupiter'], earth: ['Venus', 'Moon'], air: ['Saturn', 'Mercury'], water: ['Mars', 'Mars'] };
+  const PTS = { domicile: 5, exaltation: 4, triplicity: 3, detriment: -5, fall: -4 };
+  function fortitude(k, l, sectName) {
+    const si = signOf(l), elem = ELEM[si % 4], parts = [];
+    const d = dignity(k, l);
+    if (d === 'domicile' || d === 'exaltation') parts.push([d, PTS[d]]);
+    if (DOM[k].includes(si) && d !== 'domicile') parts.push(['domicile', 5]);
+    if (EXA[k] === si && d !== 'exaltation') parts.push(['exaltation', 4]);
+    const tr = TRIP[elem], isTrip = sectName ? tr[sectName === 'day' ? 0 : 1] === k : tr.includes(k);
+    if (isTrip) parts.push(['triplicity', 3]);
+    if (DOM[k].some((x) => (x + 6) % 12 === si)) parts.push(['detriment', -5]);
+    if ((EXA[k] + 6) % 12 === si) parts.push(['fall', -4]);
+    return { parts, score: parts.reduce((a, x) => a + x[1], 0), tripRuler: sectName ? tr[sectName === 'day' ? 0 : 1] : tr[0] === tr[1] ? tr[0] : tr.join(' or ') };
+  }
+  const ANG = (h) => (h ? ([1, 4, 7, 10].includes(h) ? 'angular' : [2, 5, 8, 11].includes(h) ? 'succedent' : 'cadent') : null);
+  function patterns(c, asp) {
+    const out = [], by = {};
+    for (const k of PLANETS) (by[signOf(c.pts[k])] ??= []).push(k);
+    for (const si in by) if (by[si].length >= 3) out.push({ kind: 'stellium', sign: SIGNS[si], planets: by[si] });
+    const has = (a, b, n) => asp.some((x) => x.aspect === n && ((x.a === a && x.b === b) || (x.a === b && x.b === a)));
+    const ks = PLANETS.filter((k) => asp.some((x) => x.a === k || x.b === k));
+    for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) for (let k = j + 1; k < ks.length; k++) {
+      const [a, b, d] = [ks[i], ks[j], ks[k]];
+      if (has(a, b, 'trine') && has(b, d, 'trine') && has(a, d, 'trine')) out.push({ kind: 'grand trine', planets: [a, b, d] });
+      for (const [x, y, z] of [[a, b, d], [a, d, b], [b, d, a]]) if (has(x, y, 'opposite') && has(x, z, 'square') && has(y, z, 'square')) out.push({ kind: 'T-square', planets: [x, y, z], apex: z });
+    }
+    return out;
+  }
   function analyze(c) {
     if (!c) return null;
-    const pl = PLANETS.map((k) => { const si = signOf(c.pts[k]); return { k, sign: SIGNS[si], si, elem: ELEM[si % 4], mode: MODE[si % 3], house: houseOf(c, c.pts[k]), dignity: dignity(k, c.pts[k]), ruler: RULER[si] }; });
+    const sc = sect(c);
+    const pl = PLANETS.map((k) => { const si = signOf(c.pts[k]), h = houseOf(c, c.pts[k]), f = fortitude(k, c.pts[k], sc), pp = place(c.pts[k]); return { k, lon: c.pts[k], deg: pp.deg, min: pp.min, sign: SIGNS[si], si, elem: ELEM[si % 4], mode: MODE[si % 3], house: h, angularity: ANG(h), dignity: dignity(k, c.pts[k]), fort: f, ruler: RULER[si] }; });
     const count = (f) => { const o = {}; for (const p of pl) o[p[f]] = (o[p[f]] || 0) + 1; return o; };
-    const out = { planets: pl, elems: count('elem'), modes: count('mode'), sect: sect(c), aspects: aspectsWithin(c, c.timeKnown && !c.moonApprox) };
+    const aspects = aspectsWithin(c, c.timeKnown && !c.moonApprox).map((x) => Object.assign(x, { sep: sep(c.pts[x.a], c.pts[x.b]) }));
+    const out = { planets: pl, elems: count('elem'), modes: count('mode'), sect: sc, aspects, patterns: patterns(c, aspects) };
     if (c.timeKnown && c.ascSign != null) {
       const r = RULER[c.ascSign]; out.asc = { sign: SIGNS[c.ascSign], elem: ELEM[c.ascSign % 4], mode: MODE[c.ascSign % 3] };
       out.ruler = Object.assign({ k: r }, pl.find((p) => p.k === r));
@@ -279,6 +310,6 @@
     }
     return out.sort((x, y) => x.orb - y.orb);
   }
-  const api = { day, quarters, phaseName, SIGNS, GLYPH, chart, profection, synastry, composite, davison, analyze, luminaries, overlay, dignity, houseOf, personal, place, toUTC, angles, RULER, HOUSE, ORD, MEANS: MEANS2 };
+  const api = { TRIP, fortitude, patterns, day, quarters, phaseName, SIGNS, GLYPH, chart, profection, synastry, composite, davison, analyze, luminaries, overlay, dignity, houseOf, personal, place, toUTC, angles, RULER, HOUSE, ORD, MEANS: MEANS2 };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.OurSky = api;
 })(typeof window !== 'undefined' ? window : globalThis);

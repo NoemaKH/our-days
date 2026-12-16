@@ -51,5 +51,11 @@ let f = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (
   ok(Math.abs(dv.t - (dayC.t.getTime() + nightC.t.getTime()) / 2) < 1 && Math.abs(dv.lon - (-131.605)) < 0.01 && Math.abs(dv.lat - 44.48) < 1e-9, 'Davison takes the midpoint in time and the shorter-arc midpoint in longitude');
   const l = S.luminaries({ pts: { Sun: 15, Moon: 135 }, timeKnown: true }, { pts: { Sun: 255, Moon: 75 }, timeKnown: true });
   ok(l.find((x) => x.a === 'Sun' && x.b === 'Sun').kind === 'trine' && l.find((x) => x.a === 'Sun' && x.b === 'Moon').kind === 'sextile' && l.find((x) => x.a === 'Moon' && x.b === 'Moon').kind === 'sextile', 'Ptolemy IV.5 luminary test counts aspects by sign');
+  // Lilly's points: Sun in Leo by day = domicile 5 + triplicity 3; Saturn in Aries by night = fall -4; Mars in Cancer = fall -4 + triplicity 3 (water)
+  const sunLeo = S.fortitude('Sun', 135, 'day'), satAr = S.fortitude('Saturn', 15, 'night'), marsCn = S.fortitude('Mars', 105, 'night');
+  ok(sunLeo.score === 8 && satAr.score === -4 && marsCn.score === -1, 'essential dignity points: Sun in Leo by day +8, Saturn in Aries -4, Mars in Cancer -1');
+  const pc = { pts: { Sun: 10, Moon: 130, Mercury: 250, Venus: 20, Mars: 25, Jupiter: 300, Saturn: 200 }, timeKnown: true };
+  const pa = S.analyze(pc).patterns.map((x) => x.kind).join(',');
+  ok(/grand trine/.test(pa) && /stellium/.test(pa), 'patterns: a grand trine (Aries, Leo, Sagittarius) and an Aries stellium');
   console.log(f ? `${f} FAILED` : 'all passed'); process.exit(f ? 1 : 0);
 })();
