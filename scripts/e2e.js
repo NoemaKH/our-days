@@ -23,7 +23,7 @@ $('#note').value='from ada';$('#note').dispatchEvent(new Event('blur'));await wa
 const st=await (await fetch('/api/couple',{headers:{'x-couple':code}})).json();R.server=st.marks.map(m=>m.who+':'+m.dir+':'+m.note).sort().join(' / ');
 R.progress=$('#progt').textContent;R.stats=[$('#sTog').textContent,$('#sStreak').textContent,$('#sLeft').textContent].join(',');
 R.nextBefore=$('#next').textContent;
-R.inkDef=!!document.getElementById('ink');R.gridFilter=getComputedStyle(document.querySelector('.day polyline')).filter;R.inkOn=getComputedStyle(document.querySelector('#pad polyline.m')).filter.includes('ink');
+R.inkDef=!!document.getElementById('ink');R.gridFilter=getComputedStyle(document.querySelector('.day polyline')).filter;R.padFilter=getComputedStyle(document.querySelector('#pad polyline.m')).filter;
 {const post0=(b)=>fetch('/api/couple',{method:'POST',headers:{'content-type':'application/json','x-couple':code},body:JSON.stringify(b)});
 const pb=setInterval(()=>post0({action:'hold',who:'b',on:true}),700);await post0({action:'hold',who:'b',on:true});
 const br=$('#breath'),r0=br.getBoundingClientRect(),ev=(t)=>br.dispatchEvent(new PointerEvent(t,{pointerId:7,bubbles:true,clientX:r0.left+50,clientY:r0.top+50}));
@@ -101,7 +101,7 @@ const checks = [
   [R.calShown && !R.pinBeforeTurn, 'turning to the calendar face; the leaflet waits until you can see it develop'],
   [R.skyFace && R.ovCards === 6 && R.ovSums === 6 && R.ovCur === 'sky' && R.chartsFace && R.backDay, 'cube: bar turns faces, overview shows six live cards, one face at a time'],
   [R.seal && R.reveal && R.sealGone, "today's words unfold from a seal"],
-  [R.inkDef && R.inkOn, 'strokes drawn with the ink filter'],
+  [!R.inkDef && R.padFilter === 'none' && R.gridFilter === 'none', 'every stroke is drawn crisp, with no SVG filter (iOS rasterises filters at low resolution)'],
   [R.gridFilter === 'none', 'calendar cells draw crisp lines, without the ink filter'],
   [R.breathHeld && /^Together/.test(R.breathStatus || ''), 'breathing together when both hold (the pulse itself needs animation frames; checked by eye)'],
   [/^\|Hold to breathe together$/.test(R.breathAfter || '') && R.breatheKind === 'breathe', 'letting go resets, and Ben was invited to breathe'],
