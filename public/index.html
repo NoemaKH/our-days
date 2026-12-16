@@ -95,6 +95,16 @@ blockquote.lock{color:var(--mute);font-style:italic;font-size:23px}
 .link{display:block;margin:6px auto 0;min-height:44px;padding:0 14px;border:0;background:none;color:var(--leaf);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 label{display:block;font-weight:700;font-size:14px;margin:16px 0 6px}
 label small{font-weight:400;color:var(--mute)}
+.skyrow{display:flex;align-items:center;gap:16px;margin:12px 0 0}
+#moon{width:64px;height:64px;flex:none}
+.skyrow .mtitle{margin:0}.skyrow .cite{margin:2px 0 0}
+.skyh{font-weight:700;font-size:14px;margin:18px 0 6px}
+.skylist{margin:0;padding-left:20px}.skylist li{margin:4px 0}
+.eclipse{background:color-mix(in srgb,var(--oxide) 20%,transparent);border-radius:12px;padding:10px 14px;margin:14px 0 0;font-weight:600}
+.tr{margin:0 0 12px}.tr b{display:block}.tr p{margin:2px 0 0}.tr .inv{color:var(--mute);font-style:italic;font-size:15px}
+.day .mq{position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;box-shadow:inset 0 0 0 1.3px var(--gold)}
+.day .mq.full{background:var(--gold)}
+
 .beatcard{text-align:center}
 .beat{width:84px;height:84px;border-radius:50%;border:0;background:color-mix(in srgb,var(--gold) 16%,transparent);display:grid;place-items:center;margin:6px auto 0;cursor:pointer}
 .beat svg{width:42px;height:42px;fill:var(--gold)}
@@ -228,6 +238,21 @@ footer a{color:var(--leaf)}
       <a class="btn ghost" id="mlink" target="_blank" rel="noopener noreferrer">Open it</a>
     </section>
 
+    <section class="card" id="skyCard" hidden>
+      <span class="chip" id="skyWhen">The sky tonight</span>
+      <div class="skyrow">
+        <svg id="moon" viewBox="0 0 40 40" role="img"></svg>
+        <div><p class="mtitle" id="moonName"></p><p class="cite" id="moonSub"></p></div>
+      </div>
+      <p class="eclipse" id="eclipse" hidden></p>
+      <p class="skyh">Look up</p>
+      <ul class="skylist" id="visible"></ul>
+      <p class="basis"><b>Astronomy.</b> Positions computed on this phone with astronomy-engine (Don Cross, MIT licence).</p>
+      <p class="skyh">Transits</p>
+      <div id="transits"></div>
+      <p class="basis"><b>Belief tradition, cited from its own texts, not established fact.</b> Planets and aspects after Ptolemy, <i>Tetrabiblos</i>, Book I, and William Lilly, <i>Christian Astrology</i> (1647), Book I. Readings of retrogrades and of transits to a birth Sun come from modern practice.</p>
+    </section>
+
     <section class="card">
       <p class="eyebrow">Cross it off</p>
       <div class="padwrap">
@@ -306,6 +331,8 @@ footer a{color:var(--leaf)}
 <div id="glow" aria-hidden="true"></div>
 <div id="toast" role="status"></div>
 <script src="/days.js"></script>
+<script src="/vendor/astronomy.min.js"></script>
+<script src="/sky.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

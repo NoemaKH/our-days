@@ -15,7 +15,7 @@ await fetch('/api/couple',{method:'POST',headers:{'content-type':'application/js
 $('#invDone').click();for(let i=0;i<40&&$('#app').hidden;i++)await wait(100);await wait(150);R.replay=!!$('#theirLine')&&/stroke-dashoffset/.test($('#theirLine').style.transition);R.replayBtn=!$('#replay').hidden;R.printBefore=$('#printt').textContent;
 R.banner=$('#banner').hidden?'':$('#banner').textContent;R.dayline=$('#dayline').textContent;R.veiled=$('#quote').textContent;
 $('#open').click();await wait(50);R.quote=$('#quote').textContent;R.cite=$('#cite').textContent;R.theme=$('#theme').textContent;R.basis=$('#basis').textContent.slice(0,60);R.media=$('#mtitle').textContent+' | '+$('#mlink').href;
-R.lockedNote=$('#theirs').textContent;R.hint0=$('#hint').textContent;
+R.sky=!$('#skyCard').hidden;R.skyWhen=$('#skyWhen').textContent;R.moonName=$('#moonName').textContent;R.moonSub=$('#moonSub').textContent;R.transit1=($('#transits .tr b')||{}).textContent;R.moonPath=$('#moon').innerHTML.length;R.mq=document.querySelectorAll('.day .mq').length;R.lockedNote=$('#theirs').textContent;R.hint0=$('#hint').textContent;
 const pad=$('#pad');const stroke=(x0,y0,x1,y1)=>{const r=pad.getBoundingClientRect();const P=t=>({clientX:r.left+r.width*(x0+(x1-x0)*t)/100,clientY:r.top+r.height*(y0+(y1-y0)*t)/100,pointerId:1,bubbles:true});pad.dispatchEvent(new PointerEvent('pointerdown',P(0)));for(let i=1;i<=12;i++)pad.dispatchEvent(new PointerEvent('pointermove',P(i/12)));pad.dispatchEvent(new PointerEvent('pointerup',P(1)));};
 stroke(10,10,90,90);await wait(400);R.wrongDir=$('#hint').textContent;
 stroke(90,10,10,90);await wait(400);R.toast=$('#toast').textContent;R.both=!!document.querySelector('.day.today.both');R.hint1=$('#hint').textContent;R.theirNote=$('#theirs').textContent;
@@ -68,6 +68,8 @@ const checks = [
   [R.whoAfterOwnInvite === 'a' && !R.joinShown && /stays yours/.test(R.ownInviteToast || ''), 'opening your own invite keeps this phone yours'],
   [/Ben's birthday/.test(R.nextAfter || ''), 'countdown unchanged after opening own invite'],
   [/your birthday/.test(R.nextAsB || '') && R.whoBack === 'a', 'phone-owner switch works both ways'],
+  [R.sky && /The sky tonight/.test(R.skyWhen || '') && /moon|quarter|crescent|gibbous/i.test(R.moonName || '') && /% lit · Moon in /.test(R.moonSub || '') && /^Moon in /.test(R.transit1 || '') && R.moonPath > 50, 'sky card shows the moon, its sign and transits'],
+  [R.mq >= 1, 'new or full moon marked on the calendar'],
   [R.replay && R.replayBtn, "Ben's line replays when the day opens"],
   [/^0 \/ 99/.test(R.printBefore || '') && /^1 \/ 99/.test(R.printAfter || '') && R.pin1 && !R.pin2 && /1 of 99/.test(R.printLabel || ''), 'print develops one leaflet for the shared X, with the count beside it'],
   [typeof R.durA === 'number', 'your stroke is saved with its timing (the synthetic stroke takes ~0 ms; npm test checks a real value)'],

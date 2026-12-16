@@ -8,10 +8,15 @@
   "scripts": {
     "build:content": "node scripts/build-content.cjs",
     "dev": "node scripts/dev-server.js",
-    "test": "node scripts/test-api.js"
+    "test": "node scripts/test-api.js && node scripts/test-sky.cjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "1.2.1"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "astronomy-engine": "^2.1.19"
+  }
 }

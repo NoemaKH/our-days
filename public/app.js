@@ -104,7 +104,7 @@ function renderGrid() {
   $('#prev').disabled = y * 12 + m <= s.getFullYear() * 12 + s.getMonth();
   $('#next2').disabled = y * 12 + m >= e.getFullYear() * 12 + e.getMonth();
   const first = new Date(y, m, 1).getDay(), n = new Date(y, m + 1, 0).getDate();
-  let h = '';
+  let h = ''; const qm = moonQuarters();
   for (let i = 0; i < first; i++) h += '<span></span>';
   for (let d = 1; d <= n; d++) {
     const dt = new Date(y, m, d), k = key(dt), a = mine(k), b = theirs(k), fut = dt > today, inj = inJourney(k);
@@ -113,7 +113,8 @@ function renderGrid() {
     let lines = '';
     if (b) lines += `<polyline class="t" points="${lineOf(marks[k][them()], 'b')}"/>`;
     if (a) lines += `<polyline class="m" points="${lineOf(marks[k][me()], 'a')}"/>`;
-    h += `<button class="${c}" data-k="${k}" aria-label="${lab}"${inj ? '' : ' disabled'}><svg viewBox="0 0 100 100" aria-hidden="true">${lines}</svg><span class="n">${d}</span></button>`;
+    const mq = inj ? qm[k] : '', mqh = mq === 'full' || mq === 'new' ? `<i class="mq ${mq}"></i>` : '';
+    h += `<button class="${c}" data-k="${k}" aria-label="${lab}${mqh ? `, ${mq} moon` : ''}"${inj ? '' : ' disabled'}><svg viewBox="0 0 100 100" aria-hidden="true">${lines}</svg><span class="n">${d}</span>${mqh}</button>`;
   }
   $('#grid').innerHTML = h;
   let tog = 0, mineN = 0, due = 0;
@@ -147,7 +148,7 @@ function renderContent() {
     $('#mtitle').textContent = c.m.title; $('#mby').textContent = c.m.by; $('#mnote').textContent = c.m.note;
     const l = $('#mlink'); if (/^https:\/\//.test(c.m.url)) { l.href = c.m.url; l.hidden = false; } else l.hidden = true;
   }
-  renderPad(); renderNotes();
+  renderPad(); renderNotes(); renderSky();
 }
 
 function renderPad() {
@@ -303,6 +304,46 @@ async function copy(inp, btn) { try { await navigator.clipboard.writeText(inp.va
 $('#copyInv').addEventListener('click', () => copy($('#invLink'), $('#copyInv')));
 $('#copySetInv').addEventListener('click', () => copy($('#setInv'), $('#copySetInv')));
 $('#copySetMe').addEventListener('click', () => copy($('#setMe'), $('#copySetMe')));
+
+// ---------- the sky ----------
+const SKY = window.OurSky;
+let quarterMap = null, quarterFor = '';
+function moonQuarters() {
+  if (!SKY || !settings) return {};
+  if (quarterFor !== settings.start) { const s = parse(settings.start); quarterMap = SKY.quarters(new Date(s.getFullYear(), s.getMonth(), s.getDate() - 35), new Date(s.getFullYear(), s.getMonth(), s.getDate() + 140)); quarterFor = settings.start; }
+  return quarterMap;
+}
+function moonSvg(illum, waxing) {
+  const r = 16, k = Math.max(0, Math.min(1, illum)), rx = Math.abs(1 - 2 * k) * r, sweep = k > 0.5 ? 1 : 0;
+  const lit = k < 0.02 ? '' : k > 0.98 ? `<circle cx="20" cy="20" r="${r}" fill="#faf9f0"/>` : `<path d="M20 4A${r} ${r} 0 0 1 20 36A${rx.toFixed(2)} ${r} 0 0 ${sweep} 20 4Z" fill="#faf9f0"/>`;
+  return `<circle cx="20" cy="20" r="${r + 1.5}" fill="#14386b"/><g${waxing ? '' : ' transform="matrix(-1 0 0 1 40 0)"'}>${lit}</g><circle cx="20" cy="20" r="${r}" fill="none" stroke="#9dbbdd" stroke-opacity=".5" stroke-width=".8"/>`;
+}
+function renderSky() {
+  const card = $('#skyCard');
+  if (!SKY || !inJourney(sel)) { card.hidden = true; return; }
+  let r; try {
+    const natal = (settings.dates || []).filter((d) => d.kind === 'birthday' && (d.who === 'a' || d.who === 'b')).map((d) => ({ who: d.who, md: d.md, pos: d.who === me() ? 'your' : `${nm(d.who)}'s` }));
+    r = SKY.day(parse(sel), natal);
+  } catch (e) { card.hidden = true; return; }
+  card.hidden = false;
+  $('#skyWhen').textContent = sel === tkey ? 'The sky tonight' : `The sky on ${parse(sel).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`;
+  const pct = Math.round(r.moon.illum * 100);
+  $('#moon').innerHTML = moonSvg(r.moon.illum, r.moon.waxing);
+  $('#moon').setAttribute('aria-label', `${r.moon.name}, ${pct}% lit`);
+  $('#moonName').textContent = r.moon.name;
+  $('#moonSub').textContent = `${pct}% lit · Moon in ${r.moon.sign}`;
+  const ec = $('#eclipse'); ec.hidden = !r.eclipse; ec.textContent = r.eclipse;
+  const ul = $('#visible'); ul.textContent = '';
+  if (!r.visible.length) { const li = document.createElement('li'); li.textContent = 'The bright planets sit close to the Sun tonight. The Moon is yours.'; ul.append(li); }
+  for (const v of r.visible) { const li = document.createElement('li'); const b = document.createElement('b'); b.textContent = v.body; li.append(b, ' · ' + v.where); ul.append(li); }
+  const t = $('#transits'); t.textContent = '';
+  for (const x of r.transits) {
+    const d = document.createElement('div'); d.className = 'tr';
+    const b = document.createElement('b'); b.textContent = x.title; const p = document.createElement('p'); p.textContent = x.text; d.append(b, p);
+    if (x.invite) { const i = document.createElement('p'); i.className = 'inv'; i.textContent = x.invite; d.append(i); }
+    t.append(d);
+  }
+}
 
 // ---------- the print: one leaflet develops for each day you both crossed off ----------
 const NS = 'http://www.w3.org/2000/svg';
