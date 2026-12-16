@@ -92,6 +92,8 @@ F('#haveLink').value='  '+link+' ';F('#haveForm').requestSubmit();for(let i=0;i<
 R.addDevice=!F('#join').hidden&&/Add this device/.test(F('#joinTitle').textContent)&&/as Ada/.test(F('#joinText').textContent);
 F('#joinYes').click();for(let i=0;i<30&&F('#app').hidden;i++)await wait(100);await wait(300);
 R.freshOpened=!F('#app').hidden&&JSON.parse(localStorage.getItem('ourdays.couple')||'{}').who==='a';fr.remove();if(saved)localStorage.setItem('ourdays.couple',saved);}
+{let got=null;const cw=navigator.clipboard&&navigator.clipboard.write;try{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{write:async(items)=>{got=await (await items[0].getType('text/plain')).text();},writeText:async(t)=>{got=t;}}});}catch(e){}
+$('#copyWidget').click();for(let i=0;i<30&&got===null;i++)await wait(100);await wait(100);R.widgetCopied=!!got&&got.includes('Scriptable')&&got.includes('await main();')&&/Copied/.test($('#toast').textContent);}
 R.pageWide=document.documentElement.scrollWidth>document.documentElement.clientWidth;R.vw=innerWidth;
 ${process.env.FULLPRINT ? "$('#print').classList.remove('live');document.querySelectorAll('#print .pin').forEach(p=>p.classList.add('on'));$('#wash').setAttribute('opacity','0');document.querySelector('.printcard').scrollIntoView();" : ''}
 ${process.env.AXE ? "await new Promise(r=>{const sc=document.createElement('script');sc.src='/__axe.js';sc.onload=r;document.head.append(sc);});R.axe={};for(const f of ['day','calendar','together','sky','charts','base']){$('#facebar [data-go=\"'+f+'\"]').click();await wait(800);document.querySelectorAll('.deep details').forEach(d=>d.open=true);const res=await axe.run(document,{resultTypes:['violations']});R.axe[f]=res.violations.map(v=>v.id+'/'+v.impact+'/'+v.nodes.length+' '+v.nodes.slice(0,2).map(n=>n.target.join(' ')).join(' ; '));}" : ''}
@@ -169,6 +171,7 @@ const checks = [
   [R.det && R.detY > 300 && R.sameNode, 'a refresh with nothing new leaves the page untouched: open section stays open, no scroll'],
   [R.rebuilt && R.keptOpen && R.scrollKept, 'a refresh with news redraws without closing open sections or moving the page'],
   [R.meLink && R.freshSetup && R.badLink && R.addDevice && R.freshOpened, 'a fresh Home Screen app opens your calendar from the pasted phone link, as you'],
+  [R.widgetCopied, 'Settings copies the whole widget script in one tap'],
   [!R.pageWide, 'no sideways scroll'], [!R.error, 'no script error']
 ];
 let f = 0; for (const [ok, label] of checks) { console.log((ok ? 'PASS ' : 'FAIL ') + label); if (!ok) f++; }

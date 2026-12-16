@@ -32,6 +32,12 @@ The app is a cube. Swipe left or right to turn the ring of four, or use the bar 
 - **Our charts:** a birth chart for each of you with an in-depth reading (sect, chart ruler, elements, each planet's sign, house, dignity and aspects), annual profection years, both charts together (Ptolemy's luminary test, aspects, house overlays), a midpoint composite and a Davison relationship chart. Each claim is cited to the tradition's own texts (Ptolemy, Valens, Lilly, Hand, Davison), and the page also summarises what controlled studies have found (Carlson 1985; Ertel 2009; Dean and Kelly 2003). Belief tradition, not fact.
 - **Keepsake and settings:** a printable book of your days, sharing links, dates and birth details.
 
+## On the Home Screen, and as a widget
+
+**Home Screen app.** In Safari, tap Share, then Add to Home Screen. iPhone gives the Home Screen app its own memory, so the first time it opens it asks for this phone's link: copy "Link for this phone" from Settings and sharing (in Safari) and paste it once.
+
+**Widget.** `public/widget/our-days.js` (served at `/widget/our-days.js`; Settings has a Copy button) is a widget for [Scriptable](https://scriptable.app), a free iPhone app. It shows the day, both lines as they were drawn, the day's quote, and on the large size the day's prompt; Lock Screen sizes show the day and whether you've both drawn. Paste the script into Scriptable, run it once and paste this phone's link (it's kept in the phone's Keychain, not in the script), then add a Scriptable widget and choose "Our days". The widget only reads; iPhone decides how often it refreshes. `node scripts/test-widget.mjs` runs it against the local server with stand-ins for Scriptable's APIs.
+
 ## How it works
 
 - **No accounts.** Creating a calendar makes a random 32-character code. The creator gets an invite link (`/#join-<code>`) to send their partner. Anyone holding that link can join as the partner, so it is sent to one person only.

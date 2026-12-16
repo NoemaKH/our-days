@@ -198,7 +198,7 @@ input::-webkit-date-and-time-value{text-align:left;min-height:1.45em}
 #keepBody{background:#faf9f0;color:#14386b;border-radius:16px;padding:28px 22px}
 .kcover{text-align:center;padding:10px 0 26px}
 .kfern{display:block;width:min(70%,240px);margin:14px auto;border-radius:6px}
-.keye{font:600 12px Inter,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;margin:0;color:#4a6a95}.brief>.keye,.ask>.keye{color:var(--mute)}
+.keye{font:600 12px Inter,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;margin:0;color:#4a6a95}.brief>.keye,.ask>.keye,.year>.keye{color:var(--mute)}
 .ktitle{font:500 34px/1.1 "Cormorant Garamond",Georgia,serif;margin:6px 0 4px}
 .kdates,.kcount{margin:2px 0;font-size:15px}
 .kh{font:500 24px "Cormorant Garamond",Georgia,serif;margin:0 0 12px;text-align:center}
@@ -465,6 +465,9 @@ body.hasbar #toast{bottom:calc(82px + env(safe-area-inset-bottom))}
             <label for="setMe">Link for this phone's Home Screen app, and your other devices</label>
             <div class="copyrow"><input id="setMe" readonly><button id="copySetMe">Copy</button></div>
             <p class="beatnote">To keep Our days on your Home Screen: copy this link, then in Safari tap Share, then Add to Home Screen. Open the new icon and paste the link once. The Home Screen app keeps its own memory, so it needs this link the first time.</p>
+            <label for="copyWidget">A widget for your Home Screen or Lock Screen</label>
+            <button class="btn ghost" type="button" id="copyWidget">Copy the widget script</button>
+            <p class="beatnote">Shows the day, both your lines as drawn and the day's quote. Install Scriptable (free, App Store), tap +, paste, and run it once: it asks for the link above. Then add a Scriptable widget and choose the script.</p>
           </div>
           <fieldset id="whoBox" class="who">
             <legend>This phone belongs to</legend>

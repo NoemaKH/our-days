@@ -8,7 +8,7 @@
   "scripts": {
     "build:content": "node scripts/build-content.cjs",
     "dev": "node scripts/dev-server.js",
-    "test": "node scripts/test-api.js && node scripts/test-sky.cjs"
+    "test": "node scripts/test-api.js && node scripts/test-sky.cjs && node scripts/test-widget.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "1.2.1"

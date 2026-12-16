@@ -1125,6 +1125,15 @@ $('#leave').addEventListener('click', () => {
 });
 
 // A Home Screen app keeps its own storage, so it starts empty: let it take the phone's link by paste.
+// Safari keeps the copy inside the tap only if the clipboard write starts there, so hand it a pending blob.
+$('#copyWidget').addEventListener('click', async () => {
+  const get = () => fetch('/widget/our-days.js', { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); });
+  try {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': get().then((t) => new Blob([t], { type: 'text/plain' })) })]);
+    else await navigator.clipboard.writeText(await get());
+    toast('Copied. Paste it into a new script in Scriptable.');
+  } catch (e) { toast('That didn\'t copy. Open /widget/our-days.js in Safari and copy it from there.'); }
+});
 $('#haveForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const v = $('#haveLink').value.trim(), m = /#((?:me-[ab]|join)-[A-Za-z0-9_-]{32})\s*$/.exec(v), err = $('#haveErr');
