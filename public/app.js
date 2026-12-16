@@ -378,24 +378,52 @@ function charts() {
 }
 const VS = '\uFE0E', SIGN_G = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
 const PG = (k) => (SKY.GLYPH[k] ? SKY.GLYPH[k] + VS : k === 'Ascendant' ? 'AC' : 'MC');
-// rings: [{pts, cls}], inner first; lines: [[lonA, lonB, cls]]
+// rings: [{pts, cls}], inner first; lines: [[lonA, lonB, cls]]. The Ascendant and Midheaven are drawn as axes,
+// labelled outside the zodiac ring, never among the planets; crowded planets are spread apart with a leader line
+// back to their true degree.
+function spread(ls, minGap) {
+  const n = ls.length; if (n < 2) return ls.slice();
+  const o = ls.map((l, i) => ({ l, d: l, i })).sort((a, b) => a.l - b.l);
+  for (let it = 0; it < 60; it++) {
+    let moved = false;
+    for (let k = 0; k < n; k++) {
+      const a = o[k], b = o[(k + 1) % n]; let gap = b.d - a.d; if (k === n - 1) gap += 360;
+      if (gap < minGap) { const push = (minGap - gap) / 2; a.d -= push; b.d += push; moved = true; }
+    }
+    if (!moved) break;
+  }
+  const out = []; for (const x of o) out[x.i] = x.d; return out;
+}
 function wheel(rings, base, lines) {
   const C = 150, R = 142, r2 = 116, ang = (l) => (180 + (l - base)) * Math.PI / 180, X = (l, r) => (C + r * Math.cos(ang(l))).toFixed(1), Y = (l, r) => (C - r * Math.sin(ang(l))).toFixed(1);
   let h = `<circle cx="${C}" cy="${C}" r="${R}" class="wplate"/><circle cx="${C}" cy="${C}" r="${r2}" class="wline"/>`;
   for (let i = 0; i < 12; i++) { const l = i * 30; h += `<line x1="${X(l, r2)}" y1="${Y(l, r2)}" x2="${X(l, R)}" y2="${Y(l, R)}" class="wline"/><text x="${X(l + 15, 129)}" y="${Y(l + 15, 129)}" class="wsign">${SIGN_G[i] + VS}</text>`; }
+  // the axes of the first ring's chart, if it has a birth time
+  const ax = rings[0].pts.Ascendant != null ? rings[0] : null;
+  if (ax) {
+    for (const [k, lab, opp] of [['Ascendant', 'AC', 'DC'], ['Midheaven', 'MC', 'IC']]) {
+      const l = ax.pts[k];
+      h += `<line x1="${X(l, R + 2)}" y1="${Y(l, R + 2)}" x2="${X(l + 180, R + 2)}" y2="${Y(l + 180, R + 2)}" class="waxis"/>`;
+      h += `<text x="${X(l, R + 10)}" y="${Y(l, R + 10)}" class="wax"><title>${k}</title>${lab}</text><text x="${X(l + 180, R + 10)}" y="${Y(l + 180, R + 10)}" class="wax dim">${opp}</text>`;
+    }
+  }
+  h += `<circle cx="${C}" cy="${C}" r="52" class="wcore"/>`;
   for (const [p, q, cls] of lines || []) h += `<line x1="${X(p, 52)}" y1="${Y(p, 52)}" x2="${X(q, 52)}" y2="${Y(q, 52)}" class="wasp ${cls}"/>`;
-  h += `<circle cx="${C}" cy="${C}" r="52" class="wline"/>`;
   rings.forEach((ring, i) => {
     const rad = rings.length === 1 ? 92 : i === 0 ? 70 : 97;
-    const ks = Object.keys(ring.pts).sort((x, y) => ring.pts[x] - ring.pts[y]); let last = -99, bump = 0;
-    for (const k of ks) {
-      const l = ring.pts[k]; bump = l - last < 8 ? (bump ? 0 : 12) : 0; last = l;
-      const tr = i === 1 || rings.length === 1 ? [r2 - 7, r2] : [52, 58];
-      h += `<line x1="${X(l, tr[0])}" y1="${Y(l, tr[0])}" x2="${X(l, tr[1])}" y2="${Y(l, tr[1])}" class="wtick ${ring.cls}"/><text x="${X(l, rad - (bump ? 11 : 0))}" y="${Y(l, rad - (bump ? 11 : 0))}" class="wpl ${ring.cls}${k.length > 7 ? ' wang' : ''}"><title>${k}</title>${PG(k)}</text>`;
-    }
+    const ks = Object.keys(ring.pts).filter((k) => k !== 'Ascendant' && k !== 'Midheaven');
+    const disp = spread(ks.map((k) => ring.pts[k]), rings.length === 1 ? 11 : i === 0 ? 15 : 11);
+    const tr = i === 1 || rings.length === 1 ? [r2 - 6, r2] : [52, 58], lead = i === 1 || rings.length === 1 ? r2 - 6 : 58;
+    ks.forEach((k, n) => {
+      const l = ring.pts[k], d = disp[n];
+      h += `<line x1="${X(l, tr[0])}" y1="${Y(l, tr[0])}" x2="${X(l, tr[1])}" y2="${Y(l, tr[1])}" class="wtick ${ring.cls}"/>`;
+      if (Math.abs(d - l) > 0.5) h += `<line x1="${X(l, lead)}" y1="${Y(l, lead)}" x2="${X(d, i === 0 && rings.length > 1 ? rad - 8 : rad + 8)}" y2="${Y(d, i === 0 && rings.length > 1 ? rad - 8 : rad + 8)}" class="wlead ${ring.cls}"/>`;
+      h += `<text x="${X(d, rad)}" y="${Y(d, rad)}" class="wpl ${ring.cls}"><title>${k}</title>${PG(k)}</text>`;
+    });
   });
   return h;
 }
+
 // ---------- in-depth readings: each claim from the tradition's own texts ----------
 const NOUN = { Sun: 'heart', Moon: 'feelings', Mercury: 'words', Venus: 'love', Mars: 'desire', Jupiter: 'generosity', Saturn: 'commitment', Ascendant: 'way of meeting the world' };
 const THE = (k) => (k === 'Sun' || k === 'Moon' ? 'the ' + k : k), CAP = (t) => t[0].toUpperCase() + t.slice(1);
@@ -486,7 +514,7 @@ function renderCharts() {
   }
   const body = $('#chartBody'); body.textContent = '';
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 300 300'); svg.setAttribute('class', 'wheel'); svg.setAttribute('role', 'img');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '-14 -14 328 328'); svg.setAttribute('class', 'wheel'); svg.setAttribute('role', 'img');
   if (!have.length) { body.append(el('p', 'beatnote', 'Add birth details in Settings to draw your charts: date, time and place. Each of you can add your own.')); return; }
   const pos = (w) => (w === me() ? 'Your' : `${nm(w)}'s`), fmtP = (l) => { const p = SKY.place(l); return `${p.deg}° ${p.sign}`; };
   const plist = (c, approx) => { const ul = el('ul', 'plist'); for (const k of Object.keys(c.pts)) { const li = el('li'); li.append(el('span', 'pg', PG(k)), el('b', '', k), ' ' + fmtP(c.pts[k]) + (k === 'Moon' && approx ? ' (approximate)' : '')); ul.append(li); } return ul; };
