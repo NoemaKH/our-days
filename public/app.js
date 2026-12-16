@@ -14,7 +14,7 @@ const CORNERS = { a: 'top left to bottom right', b: 'top right to bottom left' }
 const BASIS = { research: 'Peer-reviewed research or scholarship', clinical: 'Clinical writing', text: 'Classic text', tradition: 'Belief tradition, cited from its own texts, not established fact' };
 const KIND = { cosmos: 'Look · about a minute', art: 'Look · about a minute', poem: 'Read · under two minutes' };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const LS_C = 'ourdays.couple', LS_LOCAL = 'ourdays.local', LS_OPEN = 'ourdays.opened';
+const LS_C = 'ourdays.couple', LS_LOCAL = 'ourdays.local', LS_OPEN = 'ourdays.opened', LS_SEEN = 'ourdays.seenLines', LS_BEAT = 'ourdays.seenBeat', LS_LET = 'ourdays.seenLetters';
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
 
 let today, tkey;
@@ -25,6 +25,8 @@ let couple = store.get(LS_C);            // {code, who:'a'|'b', local?:true}
 let settings = null, marks = {};         // marks[day][who] = {path, dir, note, at}
 let shared = false, sel = tkey, view = null, pts = null, pollT = null;
 let openedDay = store.get(LS_OPEN) || '';
+let touches = {}, letters = [], writing = null, reading = null, lastBeat = 0, drawT0 = 0;
+const seenLines = store.get(LS_SEEN) || {};      // day -> partner mark time already replayed
 
 const me = () => (couple && couple.who) || 'a';
 const them = () => (me() === 'a' ? 'b' : 'a');
@@ -38,7 +40,7 @@ async function api(method, body) {
   if (!r.ok) { const e = new Error('api ' + r.status); e.status = r.status; throw e; }
   return r.json();
 }
-function cleanMark(v) { return { path: okPath(v.path) ? v.path.trim() : '', dir: v.dir === 'a' || v.dir === 'b' ? v.dir : '', note: String(v.note || '').slice(0, 2000), at: Number(v.at) || 0 }; }
+function cleanMark(v) { return { path: okPath(v.path) ? v.path.trim() : '', dir: v.dir === 'a' || v.dir === 'b' ? v.dir : '', note: String(v.note || '').slice(0, 2000), at: Number(v.at) || 0, dur: Math.max(0, Math.min(20000, Number(v.dur) || 0)) }; }
 function absorb(state) {
   settings = state.settings; shared = !!state.shared;
   const next = {};
@@ -47,6 +49,8 @@ function absorb(state) {
   const ta = $('#note');
   if (document.activeElement === ta && marks[sel] && marks[sel][me()] && next[sel] && next[sel][me()]) next[sel][me()].note = marks[sel][me()].note;
   marks = next;
+  touches = state.touches && typeof state.touches === 'object' ? state.touches : {};
+  letters = Array.isArray(state.letters) ? state.letters.filter((l) => l && okKey(l.opens) && (l.who === 'a' || l.who === 'b')) : [];
 }
 async function load() {
   if (couple.local) { const l = store.get(LS_LOCAL) || {}; settings = l.settings; marks = l.marks || {}; shared = false; return; }
@@ -151,15 +155,37 @@ function renderPad() {
   const p = $('#pad'); p.classList.toggle('off', fut || a || !inj);
   let h = `<text x="50" y="50" text-anchor="middle" dominant-baseline="central">${dt.getDate()}</text>`;
   if (!fut && !a && inj) h += `<polyline class="guide" points="${DEF[nd || 'a']}"/>`;
-  if (b) h += `<polyline class="t" points="${lineOf(marks[sel][them()], 'b')}"/>`;
+  if (b) h += `<polyline class="t" id="theirLine" points="${lineOf(marks[sel][them()], 'b')}"/>`;
   if (a) h += `<polyline class="m" points="${lineOf(marks[sel][me()], 'a')}"/>`;
   if (pts && pts.length > 1) h += `<polyline class="live" points="${pts.map((q) => q.map(Math.round).join(',')).join(' ')}"/>`;
   p.innerHTML = h;
-  if (!pts) {
+  let replaying = false;
+  if (b && !pts && !fut) {
+    const tm = marks[sel][them()];
+    if (seenLines[sel + them()] !== tm.at && onScreen(p)) { seenLines[sel + them()] = tm.at; store.set(LS_SEEN, seenLines); replaying = replay(tm); }
+  }
+  $('#replay').hidden = !b || fut || calm.matches;
+  if (!pts && replaying) { const hn = $('#hint'); hn.className = ''; hn.textContent = `${nm(them())}'s line, drawn the way they drew it.`; }
+  else if (!pts) {
     const hn = $('#hint'); hn.className = '';
     hn.textContent = !inj ? 'Only your ninety-nine days can be crossed off.' : fut ? 'This day opens later. You can draw on it then.' : a ? (b ? 'Your X is complete.' : 'Your half is drawn. Their line will meet yours.') : b ? `${nm(them())} drew their half. Draw yours across it, ${CORNERS[nd]}.` : 'Draw your half of the X, corner to corner.';
   }
   $('#erase').hidden = !a || fut;
+}
+
+const onScreen = (el) => { const r = el.getBoundingClientRect(); return !document.hidden && r.top < innerHeight - r.height * 0.4 && r.bottom > r.height * 0.4; };
+// When the pad scrolls into view with an unseen partner line, play it then.
+if ('IntersectionObserver' in window) new IntersectionObserver((es) => {
+  if (!es.some((e) => e.isIntersecting) || pts || !settings || !theirs(sel)) return;
+  if (seenLines[sel + them()] !== marks[sel][them()].at) renderPad();
+}, { threshold: 0.6 }).observe($('#pad'));
+// Replays the partner's stroke at the speed their finger moved (stored as dur, in ms).
+function replay(tm) {
+  const el = $('#theirLine'); if (!el || calm.matches || document.hidden || typeof el.getTotalLength !== 'function') return false;
+  const len = el.getTotalLength(), ms = Math.max(350, Math.min(4000, tm.dur || 900));
+  el.style.strokeDasharray = len; el.style.strokeDashoffset = len; el.getBoundingClientRect();
+  el.style.transition = `stroke-dashoffset ${ms}ms linear`; el.style.strokeDashoffset = 0;
+  return true;
 }
 
 function renderNotes() {
@@ -183,7 +209,7 @@ function renderSettings() {
   $('#eStart').value = settings.start; $('#eBdThem').value = md(them(), 'birthday'); $('#eBdMe').value = md(me(), 'birthday'); $('#eAnni').value = md('', 'anniversary');
 }
 
-function render() { renderHeader(); renderGrid(); renderContent(); renderSettings(); }
+function render() { renderHeader(); renderGrid(); renderContent(); renderSettings(); renderPrint(); renderBeat(); renderLetters(); }
 
 function showSync() {
   const s = $('#sync'); s.hidden = false;
@@ -217,9 +243,9 @@ async function writeMark(k) {
   catch (e) { $('#sync').hidden = false; $('#sync').textContent = 'That didn\'t save. Check your connection and try again.'; }
 }
 function markOpened() { openedDay = tkey; store.set(LS_OPEN, tkey); }
-function commit(path, dir) {
+function commit(path, dir, dur = 0) {
   const k = sel, completes = theirs(k);
-  (marks[k] ??= {})[me()] = { note: '', at: Date.now(), dir, path };
+  (marks[k] ??= {})[me()] = { note: '', at: Date.now(), dir, path, dur };
   if (k === tkey) markOpened();
   pts = null; render(); burst(completes);
   toast(completes ? 'You two made an X. That\'s a day held together.' : k === tkey ? 'Your half is drawn. Today counts.' : 'Crossed off. Every day counts.');
@@ -243,9 +269,9 @@ function finish() {
   if (nd && dir !== nd) { fail(`They drew that way. Draw yours ${CORNERS[nd]} to make the X.`); return; }
   const step = Math.max(1, Math.ceil(pts.length / 24)), keep = pts.filter((q, i) => i % step === 0);
   if (keep[keep.length - 1] !== e) keep.push(e);
-  commit(keep.map((q) => q.map(Math.round).join(',')).join(' '), dir);
+  commit(keep.map((q) => q.map(Math.round).join(',')).join(' '), dir, Math.round(performance.now() - drawT0));
 }
-padEl.addEventListener('pointerdown', (e) => { if (!canDraw()) return; e.preventDefault(); try { padEl.setPointerCapture(e.pointerId); } catch (x) {} pts = [pt(e)]; $('#hint').className = ''; $('#hint').textContent = 'Keep going…'; renderPad(); });
+padEl.addEventListener('pointerdown', (e) => { if (!canDraw()) return; e.preventDefault(); try { padEl.setPointerCapture(e.pointerId); } catch (x) {} pts = [pt(e)]; drawT0 = performance.now(); $('#hint').className = ''; $('#hint').textContent = 'Keep going…'; renderPad(); });
 padEl.addEventListener('pointermove', (e) => { if (!pts) return; const p = pt(e), l = pts[pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 1.5) { pts.push(p); renderPad(); } });
 padEl.addEventListener('pointerup', finish);
 padEl.addEventListener('pointercancel', () => { pts = null; renderPad(); });
@@ -264,6 +290,7 @@ $('#prev').addEventListener('click', () => { view = new Date(view.getFullYear(),
 $('#next2').addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); renderGrid(); });
 $('#open').addEventListener('click', () => { markOpened(); renderContent(); buzz(12); });
 $('#erase').addEventListener('click', erase);
+$('#replay').addEventListener('click', () => { delete seenLines[sel + them()]; renderPad(); });
 document.addEventListener('keydown', (e) => {
   if (!settings || (e.target.closest && e.target.closest('textarea,input,#pad'))) return;
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -276,6 +303,143 @@ async function copy(inp, btn) { try { await navigator.clipboard.writeText(inp.va
 $('#copyInv').addEventListener('click', () => copy($('#invLink'), $('#copyInv')));
 $('#copySetInv').addEventListener('click', () => copy($('#setInv'), $('#copySetInv')));
 $('#copySetMe').addEventListener('click', () => copy($('#setMe'), $('#copySetMe')));
+
+// ---------- the print: one leaflet develops for each day you both crossed off ----------
+const NS = 'http://www.w3.org/2000/svg';
+let printBuilt = false;
+function buildPrint() {
+  const svg = $('#print'); svg.textContent = '';
+  const mk = (tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
+  svg.append(mk('rect', { width: 200, height: 260, fill: '#14386b' }), mk('rect', { id: 'wash', width: 200, height: 260, fill: '#9dbbdd' }));
+  // rachis: a gentle curve from the base (day 1) to the tip (day 99)
+  const P = (t) => { const x = 100 + 14 * Math.sin(t * 2.2) - 6 * t, y = 250 - 232 * t; return [x, y]; };
+  let d = ''; for (let i = 0; i <= 40; i++) { const [x, y] = P(i / 40); d += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1); }
+  svg.append(mk('path', { d, fill: 'none', stroke: '#faf9f0', 'stroke-width': 1.3, 'stroke-linecap': 'round', opacity: 0.9 }));
+  const g = mk('g', { id: 'pinnae' }); svg.append(g);
+  // 49 opposite pairs (days 1-98, base to tip) and one terminal leaflet at the tip (day 99)
+  const leafPath = (x, y, a, len) => {
+    const tx = x + Math.cos(a) * len, ty = y + Math.sin(a) * len, w = len * 0.075;
+    const nx = Math.cos(a + Math.PI / 2) * w, ny = Math.sin(a + Math.PI / 2) * w, mx = x + Math.cos(a) * len * 0.45, my = y + Math.sin(a) * len * 0.45;
+    const f = (v) => v.toFixed(1);
+    return `M${f(x)} ${f(y)}Q${f(mx + nx)} ${f(my + ny)} ${f(tx)} ${f(ty)}Q${f(mx - nx)} ${f(my - ny)} ${f(x)} ${f(y)}Z`;
+  };
+  for (let i = 0; i < 99; i++) {
+    let d;
+    if (i === 98) { const [x, y] = P(0.965), [x2, y2] = P(1); d = leafPath(x, y, Math.atan2(y2 - y, x2 - x), 9); }
+    else {
+      const j = Math.floor(i / 2), t = 0.02 + 0.93 * j / 48, [x, y] = P(t), [x2, y2] = P(Math.min(1, t + 0.01));
+      const up = Math.atan2(y2 - y, x2 - x), side = i % 2 ? 1 : -1;
+      const len = 6 + 52 * Math.pow(1 - t, 0.85) * Math.min(1, (t + 0.1) / 0.28);
+      d = leafPath(x, y, up + side * (1.25 - 0.45 * t), len);
+    }
+    const leaf = mk('path', { d, class: 'pin' });
+    const ti = mk('title', {}); ti.textContent = `Day ${i + 1}`; leaf.append(ti); g.append(leaf);
+  }
+  printBuilt = true;
+}
+function renderPrint() {
+  if (!printBuilt) buildPrint();
+  const s = parse(settings.start); let tog = 0;
+  const pins = $('#pinnae').children;
+  for (let i = 0; i < 99; i++) { const d = new Date(s); d.setDate(d.getDate() + i); const k = key(d), on = mine(k) && theirs(k); if (on) tog++; pins[i].classList.toggle('on', on); }
+  $('#wash').setAttribute('opacity', (0.3 * (1 - tog / 99)).toFixed(3));
+  $('#print').setAttribute('aria-label', `A fern print: ${tog} of 99 leaflets developed, one for each day you both crossed off.`);
+  $('#printt').textContent = `${tog} / 99 days crossed off together`;
+  // transitions only after the first paint, so nothing animates on load
+  if (!$('#print').classList.contains('live')) requestAnimationFrame(() => requestAnimationFrame(() => $('#print').classList.add('live')));
+}
+
+// ---------- heartbeat ----------
+const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'just now' : m < 60 ? `${m} minutes ago` : m < 120 ? 'an hour ago' : m < 1440 ? `${Math.round(m / 60)} hours ago` : 'yesterday'; };
+function renderBeat() {
+  $('#beatCard').hidden = !!couple.local;
+  $('#beatName').textContent = nm(them());
+  const t = Number(touches[them()]) || 0, seen = Number(store.get(LS_BEAT)) || 0;
+  if (t > seen) {
+    store.set(LS_BEAT, t);
+    if (Date.now() - t < 36 * 3600e3) arrive(t);
+  }
+}
+function arrive(t) {
+  const g = $('#glow'); g.classList.remove('on'); void g.offsetWidth; g.classList.add('on');
+  setTimeout(() => g.classList.remove('on'), 3200);
+  buzz([30, 120, 40]);
+  const when = Date.now() - t > 5 * 60000 ? ` (${ago(t)})` : '';
+  toast(`${nm(them())} is thinking of you${when}.`);
+}
+$('#beat').addEventListener('click', async () => {
+  if (couple.local) return;
+  if (Date.now() - lastBeat < 15000) { toast('Sent. Let that one land first.'); return; }
+  lastBeat = Date.now(); buzz(24);
+  const b = $('#beat'); b.classList.remove('sent'); void b.offsetWidth; b.classList.add('sent');
+  try { await api('POST', { action: 'touch', who: me() }); toast(`A heartbeat is on its way to ${nm(them())}.`); }
+  catch (e) { lastBeat = 0; toast('That didn\'t send. Check your connection.'); }
+});
+
+// ---------- sealed letters ----------
+const fmt = (k) => parse(k).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+function occasions() {
+  const out = [], seen = new Set(), add = (k, label) => { if (k > tkey && !seen.has(k)) { seen.add(k); out.push({ k, label }); } };
+  const nextOf = (md) => { let k = `${today.getFullYear()}-${md}`; if (k <= tkey) k = `${today.getFullYear() + 1}-${md}`; return k; };
+  for (const d of settings.dates || []) {
+    if (d.kind === 'birthday' && d.who === them()) add(nextOf(d.md), `${nm(them())}'s birthday`);
+    if (d.kind === 'anniversary') add(nextOf(d.md), 'Your anniversary');
+  }
+  const e = parse(settings.start); e.setDate(e.getDate() + 98); add(key(e), 'Day 99');
+  return out.sort((x, y) => (x.k < y.k ? -1 : 1));
+}
+function renderLetters() {
+  const box = $('#letters'); $('#lettersCard').hidden = !!couple.local; if (couple.local) return;
+  if (writing) return;
+  box.textContent = '';
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const seen = store.get(LS_LET) || [];
+  // opened letters first: theirs to you, then yours to them
+  const opened = letters.filter((l) => l.open).sort((x, y) => (x.opens < y.opens ? 1 : -1));
+  for (const l of opened) {
+    const id = l.who + '|' + l.opens, isNew = l.who === them() && !seen.includes(id);
+    const row = el('div', 'lrow');
+    const btn = el('button', 'btn' + (isNew ? '' : ' ghost'), l.who === them() ? `Read ${nm(them())}'s letter · ${fmt(l.opens)}` : `Your letter to ${nm(them())} · ${fmt(l.opens)}`);
+    btn.addEventListener('click', () => { reading = reading === id ? null : id; if (!seen.includes(id)) { seen.push(id); store.set(LS_LET, seen); } renderLetters(); });
+    row.append(btn);
+    if (reading === id) { const lt = el('div', 'letter'); lt.append(el('p', 'lfrom', l.who === them() ? `From ${nm(them())}` : `From you`), el('p', 'lbody', l.body)); row.append(lt); }
+    box.append(row);
+  }
+  for (const o of occasions()) {
+    const mineL = letters.find((l) => l.who === me() && l.opens === o.k), theirL = letters.find((l) => l.who === them() && l.opens === o.k);
+    const row = el('div', 'lrow');
+    row.append(el('p', 'lhead', `${o.label} · ${fmt(o.k)}`));
+    if (theirL) row.append(el('p', 'lsealed', `${nm(them())} sealed a letter for you. It opens that morning.`));
+    if (mineL) {
+      row.append(el('p', 'lsealed', 'Your letter is sealed. Not even you can reread it until then.'));
+      const again = el('button', 'link', 'Write it again'); again.addEventListener('click', () => openWriter(o, true)); row.append(again);
+    } else { const w = el('button', 'btn ghost', `Write to ${nm(them())}`); w.addEventListener('click', () => openWriter(o, false)); row.append(w); }
+    box.append(row);
+  }
+  const keys = new Set(occasions().map((o) => o.k));
+  for (const l of letters.filter((x) => x.who === them() && !x.open && !keys.has(x.opens)).sort((x, y) => (x.opens < y.opens ? -1 : 1))) {
+    const row = el('div', 'lrow'); row.append(el('p', 'lhead', fmt(l.opens)), el('p', 'lsealed', `${nm(them())} sealed a letter for you. It opens that morning.`)); box.append(row);
+  }
+}
+function openWriter(o, again) {
+  writing = o; const box = $('#letters'); box.textContent = '';
+  const wrap = document.createElement('div'); wrap.className = 'lrow';
+  wrap.innerHTML = '<p class="lhead"></p><p class="lsealed"></p><label for="lbody">Your letter</label><textarea id="lbody" maxlength="6000"></textarea><button class="btn" id="lseal">Seal it</button><button class="link" id="lcancel">Not now</button>';
+  wrap.querySelector('.lhead').textContent = `For ${o.label.toLowerCase().startsWith('your') ? 'your anniversary' : o.label} · ${fmt(o.k)}`;
+  wrap.querySelector('.lsealed').textContent = again ? 'This replaces the letter you sealed before. Once sealed, it stays closed to you both until that morning.' : `Once sealed, it stays closed to you both until that morning. Then ${nm(them())} can open it.`;
+  box.append(wrap); const ta = $('#lbody'); ta.focus();
+  $('#lcancel').addEventListener('click', () => { writing = null; renderLetters(); });
+  $('#lseal').addEventListener('click', async () => {
+    const body = ta.value.trim(); if (!body) { ta.focus(); return; }
+    const [y, m, d] = o.k.split('-').map(Number), tz = new Date(y, m - 1, d).getTimezoneOffset();
+    $('#lseal').disabled = true;
+    try {
+      await api('POST', { action: 'letter', who: me(), opens: o.k, tz, body });
+      letters = letters.filter((l) => !(l.who === me() && l.opens === o.k)).concat({ who: me(), opens: o.k, open: false, body: '', at: Date.now() });
+      writing = null; renderLetters(); buzz([14, 50, 20]); toast(`Sealed. It opens on ${fmt(o.k)}.`);
+    } catch (e) { $('#lseal').disabled = false; toast('That didn\'t seal. Check your connection and try again.'); }
+  });
+}
 
 // ---------- setup, join, settings ----------
 const mdOf = (v) => (/^\d{4}-\d\d-\d\d$/.test(v) ? v.slice(5) : '');

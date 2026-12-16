@@ -95,6 +95,30 @@ blockquote.lock{color:var(--mute);font-style:italic;font-size:23px}
 .link{display:block;margin:6px auto 0;min-height:44px;padding:0 14px;border:0;background:none;color:var(--leaf);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 label{display:block;font-weight:700;font-size:14px;margin:16px 0 6px}
 label small{font-weight:400;color:var(--mute)}
+.beatcard{text-align:center}
+.beat{width:84px;height:84px;border-radius:50%;border:0;background:color-mix(in srgb,var(--gold) 16%,transparent);display:grid;place-items:center;margin:6px auto 0;cursor:pointer}
+.beat svg{width:42px;height:42px;fill:var(--gold)}
+.beat.sent svg{animation:pulse .9s ease-out}
+.beatnote{color:var(--mute);font-size:14px;margin:10px 0 0}
+#glow{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--gold) 38%,transparent),transparent 70%)}
+#glow.on{animation:glow 3.2s ease-in-out}
+@keyframes glow{0%{opacity:0}18%{opacity:1}36%{opacity:.35}54%{opacity:.9}100%{opacity:0}}
+@keyframes pulse{0%{transform:scale(1)}30%{transform:scale(1.25)}60%{transform:scale(.95)}100%{transform:scale(1)}}
+#print{display:block;width:min(100%,260px);margin:8px auto 0;border-radius:6px}
+#print .pin{fill:#faf9f0;fill-opacity:0;stroke:#faf9f0;stroke-width:.45;stroke-dasharray:1.4 1.4;stroke-opacity:.5}
+#print .pin.on{fill-opacity:1;stroke-dasharray:none;stroke-opacity:.9}
+#print.live .pin,#print.live #wash{transition:fill-opacity 2400ms ease,opacity 2400ms ease}
+.printt{text-align:center;font-weight:700;margin:10px 0 0}
+.lrow{margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--soft)}
+.lrow:first-child{border-top:0;padding-top:4px}
+.lhead{font-weight:700;margin:0}
+.lsealed{color:var(--mute);font-size:14px;margin:6px 0 0}
+.letter{background:var(--soft);border-radius:12px;padding:16px 16px 18px;margin:12px 0 0}
+.lfrom{font-weight:700;font-size:13px;color:var(--mute);margin:0 0 8px}
+.lbody{font:400 20px/1.45 "Cormorant Garamond",Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+#lbody{min-height:220px}
+@media(prefers-reduced-motion:reduce){#glow.on{animation:none;opacity:.6;transition:opacity .2s}.beat.sent svg{animation:none}#print.live .pin,#print.live #wash{transition:none}}
+
 .who{border:1px solid var(--soft);border-radius:12px;padding:6px 14px 12px;margin:16px 0 0}.who legend{font-weight:700;font-size:14px;padding:0 6px}.who label{display:flex;align-items:center;gap:10px;font-weight:400;font-size:16px;margin:10px 0 0}.who input{accent-color:var(--leaf);width:20px;height:20px;margin:0}
 textarea,input{width:100%;font:16px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--soft);border-radius:12px;padding:12px 14px;min-height:48px}
 textarea{min-height:96px;resize:vertical}
@@ -210,6 +234,7 @@ footer a{color:var(--leaf)}
         <svg class="padsvg" id="pad" viewBox="0 0 100 100" tabindex="0" role="img" aria-label="Drawing pad: draw your half of the X from corner to corner. Keyboard: press Enter to draw it."></svg>
       </div>
       <p id="hint" aria-live="polite"></p>
+      <button class="link" id="replay" hidden>Watch their line again</button>
       <button class="link" id="erase" hidden>Erase my line</button>
       <div id="notebox">
         <label for="note">Your reflection</label>
@@ -218,10 +243,29 @@ footer a{color:var(--leaf)}
       <div id="theirs"></div>
     </section>
 
+    <section class="card beatcard" id="beatCard">
+      <p class="eyebrow">Thinking of you</p>
+      <button class="beat" id="beat" aria-label="Send a heartbeat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c-6-4.6-9-7.7-9-11.2C3 7 5.1 5 7.6 5c1.8 0 3.3 1 4.4 2.6C13.1 6 14.6 5 16.4 5 18.9 5 21 7 21 9.8c0 3.5-3 6.6-9 11.2z"/></svg></button>
+      <p class="beatnote">Tap to send <span id="beatName">them</span> a heartbeat. No words needed. It arrives as a soft glow on their screen.</p>
+    </section>
+
     <section class="stats">
       <div><b id="sTog">0</b><span>crossed off together</span></div>
       <div><b id="sStreak">0</b><span>in a row, you</span></div>
       <div><b id="sLeft">99</b><span>days to go</span></div>
+    </section>
+
+    <section class="card printcard">
+      <p class="eyebrow">Your print</p>
+      <svg id="print" viewBox="0 0 200 260" role="img" aria-label="A fern print"></svg>
+      <p class="printt" id="printt"></p>
+      <p class="beatnote">Each day you both cross off develops one leaflet, from the base to the tip. Nothing fades.</p>
+    </section>
+
+    <section class="card" id="lettersCard">
+      <p class="eyebrow">Sealed letters</p>
+      <p class="beatnote">Write for a day ahead. It stays sealed, even from you, until that morning.</p>
+      <div id="letters"></div>
     </section>
 
     <details id="settings">
@@ -259,6 +303,7 @@ footer a{color:var(--leaf)}
   <p>Made by Ousios with Claude. Claude chose and cited every quote, prompt and link. Belief traditions are cited from their own texts, not offered as fact, and none of this is therapy. Showing up for each other stays with you two.</p>
   <p><a href="https://github.com/NoemaKH/our-days">Open source on GitHub</a></p>
 </footer>
+<div id="glow" aria-hidden="true"></div>
 <div id="toast" role="status"></div>
 <script src="/days.js"></script>
 <script src="/app.js"></script>

@@ -12,7 +12,7 @@ $('#nA').value='Ada';$('#nB').value='Ben';$('#start').value=tk;$('#anni').value=
 $('#setupForm').requestSubmit();for(let i=0;i<40&&$('#invite').hidden;i++)await wait(100);
 R.invite=$('#invLink').value.replace(location.origin,'');const code=R.invite.replace('/#join-','');
 await fetch('/api/couple',{method:'POST',headers:{'content-type':'application/json','x-couple':code},body:JSON.stringify({action:'mark',day:tk,who:'b',dir:'a',path:'10,10 50,50 90,90',note:'from ben'})});
-$('#invDone').click();for(let i=0;i<40&&$('#app').hidden;i++)await wait(100);
+$('#invDone').click();for(let i=0;i<40&&$('#app').hidden;i++)await wait(100);await wait(150);R.replay=!!$('#theirLine')&&/stroke-dashoffset/.test($('#theirLine').style.transition);R.replayBtn=!$('#replay').hidden;R.printBefore=$('#printt').textContent;
 R.banner=$('#banner').hidden?'':$('#banner').textContent;R.dayline=$('#dayline').textContent;R.veiled=$('#quote').textContent;
 $('#open').click();await wait(50);R.quote=$('#quote').textContent;R.cite=$('#cite').textContent;R.theme=$('#theme').textContent;R.basis=$('#basis').textContent.slice(0,60);R.media=$('#mtitle').textContent+' | '+$('#mlink').href;
 R.lockedNote=$('#theirs').textContent;R.hint0=$('#hint').textContent;
@@ -23,10 +23,20 @@ $('#note').value='from ada';$('#note').dispatchEvent(new Event('blur'));await wa
 const st=await (await fetch('/api/couple',{headers:{'x-couple':code}})).json();R.server=st.marks.map(m=>m.who+':'+m.dir+':'+m.note).sort().join(' / ');
 R.progress=$('#progt').textContent;R.stats=[$('#sTog').textContent,$('#sStreak').textContent,$('#sLeft').textContent].join(',');
 R.nextBefore=$('#next').textContent;
+R.printAfter=$('#printt').textContent;R.pin1=$('#pinnae').children[0].classList.contains('on');R.pin2=$('#pinnae').children[1].classList.contains('on');R.printLabel=$('#print').getAttribute('aria-label');
+const post=(b)=>fetch('/api/couple',{method:'POST',headers:{'content-type':'application/json','x-couple':code},body:JSON.stringify(b)});
+await post({action:'touch',who:'b'});document.dispatchEvent(new Event('visibilitychange'));await wait(500);R.beatToast=$('#toast').textContent;R.glow=$('#glow').classList.contains('on');
+$('#beat').click();await wait(400);R.sentToast=$('#toast').textContent;
+const w=[...document.querySelectorAll('#letters button')].find(b=>/Write to Ben/.test(b.textContent));R.writeBtn=!!w;w&&w.click();await wait(50);
+$('#lbody').value='Dear Ben, SEALED-TEXT';$('#lseal').click();await wait(500);R.sealToast=$('#toast').textContent;R.lettersText=$('#letters').textContent;
+const b3=new Date(n.getFullYear(),n.getMonth(),n.getDate()+3),o3=b3.getFullYear()+'-'+String(b3.getMonth()+1).padStart(2,'0')+'-'+String(b3.getDate()).padStart(2,'0');
+await post({action:'letter',who:'b',opens:o3,tz:b3.getTimezoneOffset(),body:'for ada'});document.dispatchEvent(new Event('visibilitychange'));await wait(500);R.lettersText2=$('#letters').textContent;
+const st2=await (await fetch('/api/couple',{headers:{'x-couple':code}})).text();R.leak=st2.includes('SEALED-TEXT')||st2.includes('for ada');R.lettersCount=JSON.parse(st2).letters.length;R.durA=(JSON.parse(st2).marks.find(m=>m.who==='a')||{}).dur;R.touchA=!!JSON.parse(st2).touches.a;
 location.hash='#join-'+code;await wait(900);R.ownInviteToast=$('#toast').textContent;R.whoAfterOwnInvite=JSON.parse(localStorage.getItem('ourdays.couple')).who;R.nextAfter=$('#next').textContent;R.joinShown=!$('#join').hidden;
 $('#whoB').checked=true;$('#whoB').dispatchEvent(new Event('change'));await wait(600);R.nextAsB=$('#next').textContent;
 $('#whoA').checked=true;$('#whoA').dispatchEvent(new Event('change'));await wait(600);R.whoBack=JSON.parse(localStorage.getItem('ourdays.couple')).who;
 R.pageWide=document.documentElement.scrollWidth>document.documentElement.clientWidth;R.vw=innerWidth;
+${process.env.FULLPRINT ? "$('#print').classList.remove('live');document.querySelectorAll('#print .pin').forEach(p=>p.classList.add('on'));$('#wash').setAttribute('opacity','0');document.querySelector('.printcard').scrollIntoView();" : ''}
 }catch(e){R.error=String(e&&e.stack||e)}
 const p=document.createElement('pre');p.id='__r';p.hidden=true;p.textContent=JSON.stringify(R);document.body.append(p);if(parent!==window)parent.postMessage(JSON.stringify(R),'*');})();`;
 const origListeners = server.listeners('request');
@@ -41,8 +51,9 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/${process.env.FRAME ? '__frame' : '__test'}`;
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'od-e2e-'));
 const width = +(process.env.WIDTH || 390);
-const out = await new Promise((resolve) => cp.execFile(CHROME, ['--headless=new', '--disable-gpu', `--user-data-dir=${prof}`, `--window-size=${width},1800`, '--virtual-time-budget=20000', '--dump-dom', url], { maxBuffer: 1 << 26, timeout: 120000 }, (e, so) => resolve(so || '')));
+const out = await new Promise((resolve) => cp.execFile(CHROME, ['--headless=new', '--disable-gpu', `--user-data-dir=${prof}`, `--window-size=${width},${process.env.HEIGHT || 1800}`, '--virtual-time-budget=20000', ...(process.env.SHOT ? [`--screenshot=${process.env.SHOT}`] : ['--dump-dom']), url], { maxBuffer: 1 << 26, timeout: 120000 }, (e, so) => resolve(so || '')));
 server.close(); fs.rmSync(prof, { recursive: true, force: true });
+if (process.env.SHOT) { console.log('screenshot: ' + process.env.SHOT); process.exit(0); }
 const m = /<pre id="__r" hidden="">([\s\S]*?)<\/pre>/.exec(out);
 if (!m) { console.log('NO REPORT: the page script failed or the budget ran out'); process.exit(2); }
 const R = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
@@ -57,6 +68,13 @@ const checks = [
   [R.whoAfterOwnInvite === 'a' && !R.joinShown && /stays yours/.test(R.ownInviteToast || ''), 'opening your own invite keeps this phone yours'],
   [/Ben's birthday/.test(R.nextAfter || ''), 'countdown unchanged after opening own invite'],
   [/your birthday/.test(R.nextAsB || '') && R.whoBack === 'a', 'phone-owner switch works both ways'],
+  [R.replay && R.replayBtn, "Ben's line replays when the day opens"],
+  [/^0 \/ 99/.test(R.printBefore || '') && /^1 \/ 99/.test(R.printAfter || '') && R.pin1 && !R.pin2 && /1 of 99/.test(R.printLabel || ''), 'print develops one leaflet for the shared X, with the count beside it'],
+  [typeof R.durA === 'number', 'your stroke is saved with its timing (the synthetic stroke takes ~0 ms; npm test checks a real value)'],
+  [/Ben is thinking of you/.test(R.beatToast || '') && R.glow, "Ben's heartbeat arrives as a glow and a note"],
+  [/on its way to Ben/.test(R.sentToast || '') && R.touchA, 'your heartbeat is sent'],
+  [R.writeBtn && /Sealed\. It opens on/.test(R.sealToast || '') && /Your letter is sealed/.test(R.lettersText || ''), 'a letter seals'],
+  [/Ben sealed a letter for you/.test(R.lettersText2 || '') && R.lettersCount === 2 && !R.leak, "Ben's sealed letter is announced, and no sealed text reaches the phone"],
   [!R.pageWide, 'no sideways scroll'], [!R.error, 'no script error']
 ];
 let f = 0; for (const [ok, label] of checks) { console.log((ok ? 'PASS ' : 'FAIL ') + label); if (!ok) f++; }

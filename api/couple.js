@@ -1,7 +1,7 @@
 // One endpoint for everything. The couple code is a bearer secret: it travels in the
 // x-couple header (never a query string, so it stays out of request logs) and only its
 // SHA-256 hash is stored.
-import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark } from '../lib/store.js';
+import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark, putTouch, getLetter, putLetter } from '../lib/store.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/, MD = /^\d{2}-\d{2}$/, PATH = /^(\d{1,3},\d{1,3} ?){2,40}$/, CODE = /^[A-Za-z0-9_-]{32}$/;
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -20,7 +20,30 @@ export function cleanMark(b) {
   if (!b || !DAY.test(b.day) || !['a', 'b'].includes(b.who)) return null;
   const path = str(b.path, 400);
   if (path && !PATH.test(path)) return null;
-  return { day: b.day, who: b.who, path, dir: ['a', 'b'].includes(b.dir) ? b.dir : '', note: str(b.note, 2000), at: Number.isFinite(+b.at) ? Math.floor(+b.at) : Date.now() };
+  const dur = Number.isFinite(+b.dur) ? Math.max(0, Math.min(20000, Math.floor(+b.dur))) : 0;
+  return { day: b.day, who: b.who, path, dir: ['a', 'b'].includes(b.dir) ? b.dir : '', note: str(b.note, 2000), at: Number.isFinite(+b.at) ? Math.floor(+b.at) : Date.now(), dur };
+}
+
+// A sealed letter opens at midnight on its date in the writer's own time zone (tz is the
+// writer's getTimezoneOffset for that date, in minutes). Before then nobody, the writer
+// included, gets the text back: both partners hold the same code, so the server cannot
+// tell writer from reader, and sealing it for everyone is the only seal that holds.
+export const opensAt = (opens, tz) => { const [y, m, d] = opens.split('-').map(Number); return Date.UTC(y, m - 1, d) + tz * 60000; };
+export function shapeLetters(rows, now = Date.now()) {
+  return (rows || []).map((l) => {
+    const open = now >= opensAt(l.opens, Number(l.tz) || 0);
+    return { who: l.who, opens: l.opens, at: Number(l.at) || 0, open, body: open ? l.body : '' };
+  });
+}
+export function cleanLetter(b, now = Date.now()) {
+  if (!b || !['a', 'b'].includes(b.who) || !DAY.test(b.opens)) return null;
+  const tz = Math.floor(+b.tz);
+  if (!Number.isFinite(tz) || tz < -840 || tz > 840) return null;
+  const body = str(b.body, 6000);
+  if (!body) return null;
+  const at = opensAt(b.opens, tz);
+  if (at <= now || at - now > 400 * 864e5) return null;
+  return { who: b.who, opens: b.opens, tz, body, at: now };
 }
 
 export default async function handler(req, res) {
@@ -41,7 +64,9 @@ export default async function handler(req, res) {
     const id = hashCode(code);
     if (req.method === 'GET') {
       const c = await getCouple(id);
-      return c ? res.status(200).json({ ...c, shared: hasDb }) : res.status(404).json({ error: 'not found' });
+      if (!c) return res.status(404).json({ error: 'not found' });
+      const touches = {}; for (const t of c.touches || []) touches[t.who] = Number(t.at) || 0;
+      return res.status(200).json({ settings: c.settings, marks: c.marks, touches, letters: shapeLetters(c.letters), shared: hasDb });
     }
     if (req.method !== 'POST' || !req.body) return res.status(405).json({ error: 'method' });
     const a = req.body.action;
@@ -59,6 +84,17 @@ export default async function handler(req, res) {
       if (!DAY.test(req.body.day) || !['a', 'b'].includes(req.body.who)) return res.status(400).json({ error: 'bad mark' });
       await deleteMark(id, req.body.day, req.body.who);
       return res.status(200).json({ ok: true });
+    }
+    if (a === 'touch') {
+      if (!['a', 'b'].includes(req.body.who)) return res.status(400).json({ error: 'bad touch' });
+      return (await putTouch(id, req.body.who, Date.now())) ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'not found' });
+    }
+    if (a === 'letter') {
+      const l = cleanLetter(req.body);
+      if (!l) return res.status(400).json({ error: 'bad letter' });
+      const old = await getLetter(id, l.who, l.opens);
+      if (old && Date.now() >= opensAt(l.opens, Number(old.tz) || 0)) return res.status(409).json({ error: 'already opened' });
+      return (await putLetter(id, l)) ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'not found' });
     }
     return res.status(400).json({ error: 'unknown action' });
   } catch (e) {

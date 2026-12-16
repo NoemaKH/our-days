@@ -17,4 +17,22 @@ ok((await call('POST', { action: 'mark', day: '2026-12-16', who: 'c' }, code)).s
 ok((await call('POST', { action: 'mark', day: '2026-12-16', who: 'a', path: '<script>' }, code)).status === 400, 'bad path refused');
 ok((await call('POST', { action: 'create', settings: { start: 'tomorrow' } })).status === 400, 'bad start date refused');
 ok((await call('POST', { action: 'mark', day: '2026-12-17', who: 'a' }, 'y'.repeat(32))).status === 404, 'mark on unknown couple refused');
+// stroke timing, heartbeats, sealed letters
+r = await call('POST', { action: 'mark', day: '2026-12-18', who: 'b', dir: 'b', path: '90,10 10,90', dur: 1234 }, code);
+r = await call('GET', null, code); s = await r.json(); ok(s.marks.find((m) => m.day === '2026-12-18').dur === 1234, 'stroke duration comes back for replay');
+ok((await call('POST', { action: 'touch', who: 'b' }, code)).status === 200, 'heartbeat saves');
+r = await call('GET', null, code); s = await r.json(); ok(s.touches.b > Date.now() - 60000 && !s.touches.a, 'heartbeat time comes back for the sender only');
+ok((await call('POST', { action: 'touch', who: 'z' }, code)).status === 400, 'bad heartbeat sender refused');
+const fut = new Date(Date.now() + 10 * 864e5), opens = fut.toISOString().slice(0, 10);
+ok((await call('POST', { action: 'letter', who: 'a', opens, tz: 300, body: 'SECRET-WORDS' }, code)).status === 200, 'letter seals');
+r = await call('GET', null, code); const raw = await r.text(); s = JSON.parse(raw);
+ok(s.letters.length === 1 && s.letters[0].open === false && s.letters[0].body === '' && !raw.includes('SECRET-WORDS'), 'sealed letter text never leaves the server before its day');
+ok((await call('POST', { action: 'letter', who: 'a', opens: '2020-01-01', tz: 0, body: 'x' }, code)).status === 400, 'letter dated in the past refused');
+ok((await call('POST', { action: 'letter', who: 'a', opens, tz: 300, body: '   ' }, code)).status === 400, 'empty letter refused');
+ok((await call('POST', { action: 'letter', who: 'a', opens, tz: 300, body: 'REWRITTEN' }, code)).status === 200, 'letter can be rewritten while sealed');
+const realNow = Date.now; Date.now = () => realNow() + 11 * 864e5;
+try {
+  r = await call('GET', null, code); s = await r.json(); ok(s.letters[0].open === true && s.letters[0].body === 'REWRITTEN', 'letter opens on its day with the latest text');
+  ok((await call('POST', { action: 'letter', who: 'a', opens, tz: 300, body: 'changed after' }, code)).status !== 200, 'opened letter cannot be changed');
+} finally { Date.now = realNow; }
 server.close(); console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
