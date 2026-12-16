@@ -14,7 +14,7 @@ const CORNERS = { a: 'top left to bottom right', b: 'top right to bottom left' }
 const BASIS = { research: 'Peer-reviewed research or scholarship', clinical: 'Clinical writing', text: 'Classic text', tradition: 'Belief tradition, cited from its own texts, not established fact' };
 const KIND = { cosmos: 'Look · about a minute', art: 'Look · about a minute', poem: 'Read · under two minutes' };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const LS_C = 'ourdays.couple', LS_LOCAL = 'ourdays.local', LS_OPEN = 'ourdays.opened', LS_SEEN = 'ourdays.seenLines', LS_BEAT = 'ourdays.seenBeat', LS_LET = 'ourdays.seenLetters';
+const LS_C = 'ourdays.couple', LS_LOCAL = 'ourdays.local', LS_OPEN = 'ourdays.opened', LS_SEEN = 'ourdays.seenLines', LS_BEAT = 'ourdays.seenBeat', LS_LET = 'ourdays.seenLetters', LS_THX = 'ourdays.seenThanks';
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
 
 let today, tkey;
@@ -25,7 +25,7 @@ let couple = store.get(LS_C);            // {code, who:'a'|'b', local?:true}
 let settings = null, marks = {};         // marks[day][who] = {path, dir, note, at}
 let shared = false, sel = tkey, view = null, pts = null, pollT = null;
 let openedDay = store.get(LS_OPEN) || '';
-let touches = {}, letters = [], writing = null, reading = null, lastBeat = 0, drawT0 = 0;
+let touches = {}, touchKinds = {}, thanks = {}, letters = [], writing = null, reading = null, lastBeat = 0, drawT0 = 0;
 const seenLines = store.get(LS_SEEN) || {};      // day -> partner mark time already replayed
 
 const me = () => (couple && couple.who) || 'a';
@@ -50,6 +50,12 @@ function absorb(state) {
   if (document.activeElement === ta && marks[sel] && marks[sel][me()] && next[sel] && next[sel][me()]) next[sel][me()].note = marks[sel][me()].note;
   marks = next;
   touches = state.touches && typeof state.touches === 'object' ? state.touches : {};
+  touchKinds = state.touchKinds && typeof state.touchKinds === 'object' ? state.touchKinds : {};
+  const nt = {};
+  for (const t of Array.isArray(state.thanks) ? state.thanks : []) if (okKey(t.day) && (t.who === 'a' || t.who === 'b')) (nt[t.day] ??= {})[t.who] = { text: String(t.text || '').slice(0, 280), at: Number(t.at) || 0 };
+  // keep an appreciation being typed from being overwritten by a poll
+  if (document.activeElement === $('#thanksIn') && thanks[sel] && thanks[sel][me()]) (nt[sel] ??= {})[me()] = thanks[sel][me()];
+  thanks = nt;
   letters = Array.isArray(state.letters) ? state.letters.filter((l) => l && okKey(l.opens) && (l.who === 'a' || l.who === 'b')) : [];
 }
 async function load() {
@@ -139,7 +145,7 @@ function renderContent() {
   else if (fut) { q.className = 'lock'; q.textContent = `These words open on ${dt.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}. Something to look forward to.`; }
   else if (veiled) { q.className = 'lock'; q.textContent = 'Today\'s words are waiting for you.'; }
   else { q.className = ''; q.textContent = c.q.t; const b = document.createElement('b'); b.textContent = c.q.a; ci.append('— ', b); if (c.q.s) ci.append(', ' + c.q.s); }
-  $('#open').hidden = !veiled;
+  $('#open').hidden = !veiled; $('#seal').hidden = !veiled;
   $('#promptCard').hidden = !showAll; $('#mediaCard').hidden = !showAll;
   if (showAll) {
     $('#theme').textContent = c.p.theme; $('#ptext').textContent = c.p.text;
@@ -210,7 +216,7 @@ function renderSettings() {
   $('#eStart').value = settings.start; $('#eBdThem').value = md(them(), 'birthday'); $('#eBdMe').value = md(me(), 'birthday'); $('#eAnni').value = md('', 'anniversary');
 }
 
-function render() { renderHeader(); renderGrid(); renderContent(); renderSettings(); renderPrint(); renderBeat(); renderLetters(); }
+function render() { renderHeader(); renderGrid(); renderContent(); renderSettings(); renderPrint(); renderBeat(); renderThanks(); renderLetters(); }
 
 function showSync() {
   const s = $('#sync'); s.hidden = false;
@@ -224,6 +230,7 @@ function buzz(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) 
 function burst(big) {
   buzz(big ? [18, 60, 28] : 18);
   if (calm.matches) return;
+  if (big) bloom();
   const r = $('#pad').getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, n = big ? 16 : 8;
   for (let i = 0; i < n; i++) {
     const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -234,6 +241,12 @@ function burst(big) {
     el.style.setProperty('--x', Math.cos(ang) * dist + 'px'); el.style.setProperty('--y', (Math.sin(ang) * dist - 40) + 'px'); el.style.setProperty('--r', (Math.random() * 60 - 30) + 'deg');
     document.body.append(el); setTimeout(() => el.remove(), 1200);
   }
+}
+
+function bloom() {
+  const r = $('#pad').getBoundingClientRect(), b = document.createElement('div'); b.className = 'bloom';
+  b.style.left = (r.left + r.width / 2) + 'px'; b.style.top = (r.top + r.height / 2) + 'px';
+  document.body.append(b); setTimeout(() => b.remove(), 1800);
 }
 
 // ---------- writes ----------
@@ -285,11 +298,17 @@ $('#note').addEventListener('input', () => { clearTimeout(noteT); noteT = setTim
 $('#note').addEventListener('blur', () => { clearTimeout(noteT); saveNote(); });
 
 // ---------- navigation ----------
-function select(k) { sel = k; const d = parse(k); view = new Date(d.getFullYear(), d.getMonth(), 1); pts = null; render(); }
+function select(k) {
+  const go = () => { sel = k; const d = parse(k); view = new Date(d.getFullYear(), d.getMonth(), 1); pts = null; render(); };
+  if (document.startViewTransition && !calm.matches && k !== sel) document.startViewTransition(go); else go();
+}
 $('#grid').addEventListener('click', (e) => { const b = e.target.closest('.day'); if (!b || b.disabled) return; select(b.dataset.k); });
 $('#prev').addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() - 1, 1); renderGrid(); });
 $('#next2').addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); renderGrid(); });
-$('#open').addEventListener('click', () => { markOpened(); renderContent(); buzz(12); });
+$('#open').addEventListener('click', () => {
+  markOpened(); renderContent(); buzz(12);
+  if (!calm.matches) for (const id of ['#quote', '#cite']) { const e = $(id); e.classList.remove('reveal'); void e.offsetWidth; e.classList.add('reveal'); }
+});
 $('#erase').addEventListener('click', erase);
 $('#replay').addEventListener('click', () => { delete seenLines[sel + them()]; renderPad(); });
 document.addEventListener('keydown', (e) => {
@@ -398,10 +417,15 @@ function renderBeat() {
   const t = Number(touches[them()]) || 0, seen = Number(store.get(LS_BEAT)) || 0;
   if (t > seen) {
     store.set(LS_BEAT, t);
-    if (Date.now() - t < 36 * 3600e3) arrive(t);
+    if (Date.now() - t < 36 * 3600e3) arrive(t, touchKinds[them()]);
   }
 }
-function arrive(t) {
+function arrive(t, kind) {
+  if (kind === 'breathe' && Date.now() - t < 90000) {
+    const g = $('#glow'); g.classList.remove('on'); void g.offsetWidth; g.classList.add('on'); setTimeout(() => g.classList.remove('on'), 3200);
+    buzz([30, 120, 40]); $('#breath').classList.add('invite'); setTimeout(() => $('#breath').classList.remove('invite'), 60000);
+    toast(`${nm(them())} is holding the breath circle. Hold it with them.`); return;
+  }
   const g = $('#glow'); g.classList.remove('on'); void g.offsetWidth; g.classList.add('on');
   setTimeout(() => g.classList.remove('on'), 3200);
   buzz([30, 120, 40]);
@@ -416,6 +440,126 @@ $('#beat').addEventListener('click', async () => {
   try { await api('POST', { action: 'touch', who: me() }); toast(`A heartbeat is on its way to ${nm(them())}.`); }
   catch (e) { lastBeat = 0; toast('That didn\'t send. Check your connection.'); }
 });
+
+// ---------- breathe together ----------
+// Both hold the circle; it swells and settles on a shared 10-second cycle (4 s in, 6 s out,
+// six breaths a minute), timed from the server's clock so both phones move as one.
+let holding = false, together = false, clockOff = 0, holdLoop = null, breathRaf = 0, breaths = 0, lastPhase = 0, lastInvite = 0;
+const CYCLE = 10000, IN = 4000;
+async function holdPing(on) {
+  const t0 = Date.now();
+  try {
+    const r = await api('POST', { action: 'hold', who: me(), on });
+    clockOff = r.now - (t0 + Date.now()) / 2;
+    if (!on) return;
+    if (r.together && !together) { buzz([20, 80, 20]); breaths = 0; }
+    together = !!r.together; breathText();
+  } catch (e) { if (on) { $('#breathStatus').textContent = 'Can\'t reach the calendar right now.'; } }
+}
+function breathText() {
+  if (!holding) { $('#breathStatus').textContent = ''; return; }
+  $('#breathStatus').textContent = together ? (breaths >= 3 ? `${breaths} breaths together.` : 'Together. Breathe in as it grows, out as it settles.') : `Waiting for ${nm(them())} to hold too. You can breathe in the meantime.`;
+}
+function breathFrame() {
+  const ph = ((Date.now() + clockOff) % CYCLE + CYCLE) % CYCLE;
+  const k = ph < IN ? (1 - Math.cos(Math.PI * ph / IN)) / 2 : (1 + Math.cos(Math.PI * (ph - IN) / (CYCLE - IN))) / 2;
+  const ring = $('#breathRing'); ring.style.transform = `scale(${(0.62 + 0.38 * k).toFixed(3)})`;
+  $('#breathText').textContent = ph < IN ? 'Breathe in' : 'Breathe out';
+  if (ph < lastPhase && together) { breaths++; if (breaths === 3) buzz([14, 60, 14]); breathText(); }
+  lastPhase = ph;
+  breathRaf = requestAnimationFrame(breathFrame);
+}
+function startHold(e) {
+  if (holding || couple.local) return; if (e) { e.preventDefault(); try { $('#breath').setPointerCapture(e.pointerId); } catch (x) {} }
+  holding = true; together = false; breaths = 0; lastPhase = 0;
+  const b = $('#breath'); b.classList.add('held'); b.classList.remove('invite');
+  breathText(); holdPing(true); holdLoop = setInterval(() => holdPing(true), 1500);
+  if (!calm.matches) breathRaf = requestAnimationFrame(breathFrame); else $('#breathText').textContent = 'Holding';
+  if (Date.now() - lastInvite > 60000) { lastInvite = Date.now(); api('POST', { action: 'touch', who: me(), kind: 'breathe' }).catch(() => {}); }
+}
+function stopHold() {
+  if (!holding) return; holding = false; together = false;
+  clearInterval(holdLoop); cancelAnimationFrame(breathRaf); holdPing(false);
+  const b = $('#breath'); b.classList.remove('held'); $('#breathRing').style.transform = ''; $('#breathText').textContent = 'Hold to breathe together';
+  breathText();
+}
+{
+  const b = $('#breath');
+  b.addEventListener('pointerdown', startHold);
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, stopHold);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  b.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); startHold(); } });
+  b.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') stopHold(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopHold(); });
+}
+
+// ---------- appreciation ----------
+let thxT = null;
+function renderThanks() {
+  const card = $('#thanksCard'), fut = parse(sel) > today;
+  card.hidden = !!couple.local || !inJourney(sel) || fut;
+  if (card.hidden) return;
+  $('#thanksLabel').textContent = `One thing I appreciated about ${nm(them())} ${sel === tkey ? 'today' : 'that day'}`;
+  const inp = $('#thanksIn'); if (document.activeElement !== inp) inp.value = (thanks[sel] && thanks[sel][me()] && thanks[sel][me()].text) || '';
+  const th = thanks[sel] && thanks[sel][them()], box = $('#thanksTheirs'); box.textContent = '';
+  if (th && th.text) { const p = document.createElement('p'); p.className = 'theirnote thx'; const sm = document.createElement('small'); sm.textContent = `${nm(them())} appreciated about you`; p.append(sm, th.text); box.append(p); }
+  // a new appreciation from them, on any day, gets a gentle note once
+  const seen = store.get(LS_THX) || 0; let newest = 0;
+  for (const d in thanks) { const x = thanks[d][them()]; if (x && x.text && x.at > newest) newest = x.at; }
+  if (newest > seen) { store.set(LS_THX, newest); if (seen) toast(`${nm(them())} appreciated something about you.`); }
+}
+function saveThanks() {
+  const k = sel, v = $('#thanksIn').value.trim().slice(0, 280), cur = (thanks[k] && thanks[k][me()] && thanks[k][me()].text) || '';
+  if (v === cur || couple.local) return;
+  (thanks[k] ??= {})[me()] = { text: v, at: Date.now() };
+  api('POST', { action: 'thanks', day: k, who: me(), text: v }).then(() => { if (v) $('#thanksSaved').textContent = `Saved. ${nm(them())} will see it.`; setTimeout(() => { $('#thanksSaved').textContent = ''; }, 2500); })
+    .catch(() => { $('#thanksSaved').textContent = 'That didn\'t save. Check your connection.'; });
+}
+$('#thanksIn').addEventListener('input', () => { clearTimeout(thxT); thxT = setTimeout(saveThanks, 900); });
+$('#thanksIn').addEventListener('blur', () => { clearTimeout(thxT); saveThanks(); });
+
+// ---------- the keepsake ----------
+function xSvg(k, size) {
+  let l = '';
+  if (theirs(k)) l += `<polyline class="t" points="${lineOf(marks[k][them()], 'b')}"/>`;
+  if (mine(k)) l += `<polyline class="m" points="${lineOf(marks[k][me()], 'a')}"/>`;
+  return `<svg class="kx" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${l}</svg>`;
+}
+function openKeepsake() {
+  const K = $('#keepBody'); K.textContent = '';
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const s = parse(settings.start), e = new Date(s); e.setDate(e.getDate() + 98);
+  let tog = 0; for (let i = 0; i < 99; i++) { const d = new Date(s); d.setDate(d.getDate() + i); if (mine(key(d)) && theirs(key(d))) tog++; }
+  const cover = el('section', 'kcover');
+  const fern = $('#print').cloneNode(true); fern.removeAttribute('id'); fern.classList.remove('live'); fern.classList.add('kfern'); fern.querySelector('#wash') && fern.querySelector('#wash').removeAttribute('id'); fern.querySelector('#pinnae') && fern.querySelector('#pinnae').removeAttribute('id');
+  cover.append(el('p', 'keye', 'Our days'), fern, el('h2', 'ktitle', `${settings.names.a || ''} & ${settings.names.b || ''}`), el('p', 'kdates', `${fmt(settings.start)} – ${fmt(key(e))}`), el('p', 'kcount', `${tog} of 99 days crossed off together`));
+  K.append(cover);
+  const sheet = el('section', 'ksheet'); sheet.append(el('h3', 'kh', 'Ninety-nine days'));
+  const grid = el('div', 'kgrid');
+  for (let i = 0; i < 99; i++) { const d = new Date(s); d.setDate(d.getDate() + i); const k = key(d); const c = el('div', 'kcell' + (mine(k) && theirs(k) ? ' both' : '')); c.innerHTML = xSvg(k, 40); c.append(el('span', '', String(i + 1))); grid.append(c); }
+  sheet.append(grid); K.append(sheet);
+  for (let i = 0; i < 99; i++) {
+    const d = new Date(s); d.setDate(d.getDate() + i); const k = key(d);
+    if (d > today) break;
+    const a = mine(k), b = theirs(k), ta = thanks[k] || {}, c = contentOf(k);
+    if (!a && !b && !ta.a && !ta.b) continue;
+    const day = el('section', 'kday');
+    const head = el('div', 'khead'); head.innerHTML = xSvg(k, 56);
+    const ht = el('div'); ht.append(el('p', 'keye', `Day ${i + 1}`), el('p', 'kdate', long(d))); head.append(ht); day.append(head);
+    if (c && c.q) { const q = el('blockquote', 'kq', c.q.t); day.append(q, el('p', 'kcite', `— ${c.q.a}${c.q.s ? ', ' + c.q.s : ''}`)); }
+    const addNote = (label, text) => { if (!text) return; const p = el('p', 'knote'); p.append(el('small', '', label), text); day.append(p); };
+    if (a) addNote('Your reflection', marks[k][me()].note);
+    if (a && b) addNote(`${nm(them())}'s reflection`, marks[k][them()].note);
+    if (ta[me()] && ta[me()].text) addNote(`You appreciated about ${nm(them())}`, ta[me()].text);
+    if (ta[them()] && ta[them()].text) addNote(`${nm(them())} appreciated about you`, ta[them()].text);
+    K.append(day);
+  }
+  const foot = el('p', 'kfoot', 'Made with Our days, by Ousios with Claude. Your words are yours; the quotes belong to their authors.'); K.append(foot);
+  $('#app').hidden = true; $('#keepsake').hidden = false; scrollTo(0, 0);
+}
+$('#keepOpen').addEventListener('click', openKeepsake);
+$('#keepPrint').addEventListener('click', () => window.print());
+$('#keepBack').addEventListener('click', () => { $('#keepsake').hidden = true; $('#app').hidden = false; $('#keepOpen').scrollIntoView({ block: 'center' }); });
 
 // ---------- sealed letters ----------
 const fmt = (k) => parse(k).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
@@ -572,7 +716,7 @@ async function start() {
   if (!couple.local) {
     if (theirs(tkey) && !mine(tkey)) setTimeout(() => toast(`${nm(them())} drew their half today. Yours makes the X.`), 500);
     clearInterval(pollT);
-    pollT = setInterval(async () => { if (document.hidden || pts) return; try { absorb(await api('GET')); render(); } catch (e) {} }, 20000);
+    pollT = setInterval(async () => { if (document.hidden || pts || holding) return; try { absorb(await api('GET')); render(); } catch (e) {} }, 12000);
   }
 }
 document.addEventListener('visibilitychange', async () => {

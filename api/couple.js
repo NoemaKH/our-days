@@ -1,7 +1,7 @@
 // One endpoint for everything. The couple code is a bearer secret: it travels in the
 // x-couple header (never a query string, so it stays out of request logs) and only its
 // SHA-256 hash is stored.
-import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark, putTouch, getLetter, putLetter } from '../lib/store.js';
+import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark, putTouch, getLetter, putLetter, hold, putThanks } from '../lib/store.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/, MD = /^\d{2}-\d{2}$/, PATH = /^(\d{1,3},\d{1,3} ?){2,40}$/, CODE = /^[A-Za-z0-9_-]{32}$/;
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -65,8 +65,8 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const c = await getCouple(id);
       if (!c) return res.status(404).json({ error: 'not found' });
-      const touches = {}; for (const t of c.touches || []) touches[t.who] = Number(t.at) || 0;
-      return res.status(200).json({ settings: c.settings, marks: c.marks, touches, letters: shapeLetters(c.letters), shared: hasDb });
+      const touches = {}, kinds = {}; for (const t of c.touches || []) { touches[t.who] = Number(t.at) || 0; kinds[t.who] = t.kind || 'beat'; }
+      return res.status(200).json({ settings: c.settings, marks: c.marks, touches, touchKinds: kinds, thanks: c.thanks || [], letters: shapeLetters(c.letters), shared: hasDb, now: Date.now() });
     }
     if (req.method !== 'POST' || !req.body) return res.status(405).json({ error: 'method' });
     const a = req.body.action;
@@ -87,7 +87,17 @@ export default async function handler(req, res) {
     }
     if (a === 'touch') {
       if (!['a', 'b'].includes(req.body.who)) return res.status(400).json({ error: 'bad touch' });
-      return (await putTouch(id, req.body.who, Date.now())) ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'not found' });
+      return (await putTouch(id, req.body.who, Date.now(), req.body.kind === 'breathe' ? 'breathe' : 'beat')) ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'not found' });
+    }
+    if (a === 'hold') {
+      if (!['a', 'b'].includes(req.body.who)) return res.status(400).json({ error: 'bad hold' });
+      const now = Date.now(), r = await hold(id, req.body.who, req.body.on ? now + 4000 : 0);
+      return r ? res.status(200).json({ now, together: !!req.body.on && r.other > now }) : res.status(404).json({ error: 'not found' });
+    }
+    if (a === 'thanks') {
+      if (!DAY.test(req.body.day) || !['a', 'b'].includes(req.body.who)) return res.status(400).json({ error: 'bad thanks' });
+      const ok = await putThanks(id, { day: req.body.day, who: req.body.who, text: str(req.body.text, 280), at: Date.now() });
+      return ok ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'not found' });
     }
     if (a === 'letter') {
       const l = cleanLetter(req.body);

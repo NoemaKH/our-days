@@ -14,7 +14,7 @@ R.invite=$('#invLink').value.replace(location.origin,'');const code=R.invite.rep
 await fetch('/api/couple',{method:'POST',headers:{'content-type':'application/json','x-couple':code},body:JSON.stringify({action:'mark',day:tk,who:'b',dir:'a',path:'10,10 50,50 90,90',note:'from ben'})});
 $('#invDone').click();for(let i=0;i<40&&$('#app').hidden;i++)await wait(100);await wait(150);R.replay=!!$('#theirLine')&&/stroke-dashoffset/.test($('#theirLine').style.transition);R.replayBtn=!$('#replay').hidden;R.printBefore=$('#printt').textContent;
 R.banner=$('#banner').hidden?'':$('#banner').textContent;R.dayline=$('#dayline').textContent;R.veiled=$('#quote').textContent;
-$('#open').click();await wait(50);R.quote=$('#quote').textContent;R.cite=$('#cite').textContent;R.theme=$('#theme').textContent;R.basis=$('#basis').textContent.slice(0,60);R.media=$('#mtitle').textContent+' | '+$('#mlink').href;
+R.seal=!$('#seal').hidden;${process.env.STOPAT==='veiled'?"throw 'stop';":''}$('#open').click();await wait(50);R.reveal=$('#quote').classList.contains('reveal');R.sealGone=$('#seal').hidden;R.quote=$('#quote').textContent;R.cite=$('#cite').textContent;R.theme=$('#theme').textContent;R.basis=$('#basis').textContent.slice(0,60);R.media=$('#mtitle').textContent+' | '+$('#mlink').href;
 R.sky=!$('#skyCard').hidden;R.skyWhen=$('#skyWhen').textContent;R.moonName=$('#moonName').textContent;R.moonSub=$('#moonSub').textContent;R.transit1=($('#transits .tr b')||{}).textContent;R.moonPath=$('#moon').innerHTML.length;R.mq=document.querySelectorAll('.day .mq').length;R.lockedNote=$('#theirs').textContent;R.hint0=$('#hint').textContent;
 const pad=$('#pad');const stroke=(x0,y0,x1,y1)=>{const r=pad.getBoundingClientRect();const P=t=>({clientX:r.left+r.width*(x0+(x1-x0)*t)/100,clientY:r.top+r.height*(y0+(y1-y0)*t)/100,pointerId:1,bubbles:true});pad.dispatchEvent(new PointerEvent('pointerdown',P(0)));for(let i=1;i<=12;i++)pad.dispatchEvent(new PointerEvent('pointermove',P(i/12)));pad.dispatchEvent(new PointerEvent('pointerup',P(1)));};
 stroke(10,10,90,90);await wait(400);R.wrongDir=$('#hint').textContent;
@@ -23,6 +23,18 @@ $('#note').value='from ada';$('#note').dispatchEvent(new Event('blur'));await wa
 const st=await (await fetch('/api/couple',{headers:{'x-couple':code}})).json();R.server=st.marks.map(m=>m.who+':'+m.dir+':'+m.note).sort().join(' / ');
 R.progress=$('#progt').textContent;R.stats=[$('#sTog').textContent,$('#sStreak').textContent,$('#sLeft').textContent].join(',');
 R.nextBefore=$('#next').textContent;
+R.inkDef=!!document.getElementById('ink');R.inkOn=getComputedStyle(document.querySelector('#pad polyline.m')).filter.includes('ink');
+{const post0=(b)=>fetch('/api/couple',{method:'POST',headers:{'content-type':'application/json','x-couple':code},body:JSON.stringify(b)});
+const pb=setInterval(()=>post0({action:'hold',who:'b',on:true}),700);await post0({action:'hold',who:'b',on:true});
+const br=$('#breath'),r0=br.getBoundingClientRect(),ev=(t)=>br.dispatchEvent(new PointerEvent(t,{pointerId:7,bubbles:true,clientX:r0.left+50,clientY:r0.top+50}));
+ev('pointerdown');await wait(2600);${process.env.STOPAT==='breath'?"throw 'stop';":''}R.breathStatus=$('#breathStatus').textContent;R.breathScale=$('#breathRing').style.transform;R.breathHeld=br.classList.contains('held');R.btop=Math.round(br.getBoundingClientRect().top+scrollY);
+ev('pointerup');await wait(300);R.breathAfter=$('#breathStatus').textContent+'|'+$('#breathText').textContent;clearInterval(pb);await post0({action:'hold',who:'b',on:false});
+$('#thanksIn').value='your patience';$('#thanksIn').dispatchEvent(new Event('input'));$('#thanksIn').dispatchEvent(new Event('blur'));await wait(500);
+await post0({action:'thanks',day:tk,who:'b',text:'how you listened'});document.dispatchEvent(new Event('visibilitychange'));await wait(500);R.thanksTheirs=$('#thanksTheirs').textContent;
+const st3=await (await fetch('/api/couple',{headers:{'x-couple':code}})).json();R.thanksServer=st3.thanks.map(t=>t.who+':'+t.text).sort().join('/');R.breatheKind=st3.touchKinds.a;
+window.print=()=>{R.printed=true};$('#keepOpen').click();await wait(200);${process.env.STOPAT==='keep'?"throw 'stop';":''}R.keepShown=!$('#keepsake').hidden&&$('#app').hidden;R.keepCells=document.querySelectorAll('.kcell').length;R.keepBoth=document.querySelectorAll('.kcell.both').length;R.keepText=$('#keepBody').textContent;R.kpos=[scrollY,$('.kcover').getBoundingClientRect().top,$('.kcover').offsetHeight,$('.ksheet').offsetHeight,$('#keepBody').offsetHeight,document.documentElement.scrollHeight,innerHeight].join(',');R.kfern=$('.kfern').getBoundingClientRect().height;
+$('#keepPrint').click();$('#keepBack').click();await wait(100);R.keepBack=!$('#app').hidden&&$('#keepsake').hidden;}
+
 R.printAfter=$('#printt').textContent;R.pin1=$('#pinnae').children[0].classList.contains('on');R.pin2=$('#pinnae').children[1].classList.contains('on');R.printLabel=$('#print').getAttribute('aria-label');
 const post=(b)=>fetch('/api/couple',{method:'POST',headers:{'content-type':'application/json','x-couple':code},body:JSON.stringify(b)});
 await post({action:'touch',who:'b'});document.dispatchEvent(new Event('visibilitychange'));await wait(500);R.beatToast=$('#toast').textContent;R.glow=$('#glow').classList.contains('on');
@@ -70,6 +82,12 @@ const checks = [
   [/your birthday/.test(R.nextAsB || '') && R.whoBack === 'a', 'phone-owner switch works both ways'],
   [R.sky && /The sky tonight/.test(R.skyWhen || '') && /moon|quarter|crescent|gibbous/i.test(R.moonName || '') && /% lit · Moon in /.test(R.moonSub || '') && /^Moon in /.test(R.transit1 || '') && R.moonPath > 50, 'sky card shows the moon, its sign and transits'],
   [R.mq >= 1, 'new or full moon marked on the calendar'],
+  [R.seal && R.reveal && R.sealGone, "today's words unfold from a seal"],
+  [R.inkDef && R.inkOn, 'strokes drawn with the ink filter'],
+  [R.breathHeld && /^Together/.test(R.breathStatus || ''), 'breathing together when both hold (the pulse itself needs animation frames; checked by eye)'],
+  [/^\|Hold to breathe together$/.test(R.breathAfter || '') && R.breatheKind === 'breathe', 'letting go resets, and Ben was invited to breathe'],
+  [/Ben appreciated about you/.test(R.thanksTheirs || '') && /how you listened/.test(R.thanksTheirs || '') && R.thanksServer === 'a:your patience/b:how you listened', 'appreciations save and show'],
+  [R.keepShown && R.keepCells === 99 && R.keepBoth === 1 && /Day 1/.test(R.keepText || '') && /your patience/.test(R.keepText || '') && /from ben/.test(R.keepText || '') && R.printed && R.keepBack, 'keepsake builds 99 cells, the day, both voices, prints and returns'],
   [R.replay && R.replayBtn, "Ben's line replays when the day opens"],
   [/^0 \/ 99/.test(R.printBefore || '') && /^1 \/ 99/.test(R.printAfter || '') && R.pin1 && !R.pin2 && /1 of 99/.test(R.printLabel || ''), 'print develops one leaflet for the shared X, with the count beside it'],
   [typeof R.durA === 'number', 'your stroke is saved with its timing (the synthetic stroke takes ~0 ms; npm test checks a real value)'],

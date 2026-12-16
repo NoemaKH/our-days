@@ -95,6 +95,45 @@ blockquote.lock{color:var(--mute);font-style:italic;font-size:23px}
 .link{display:block;margin:6px auto 0;min-height:44px;padding:0 14px;border:0;background:none;color:var(--leaf);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 label{display:block;font-weight:700;font-size:14px;margin:16px 0 6px}
 label small{font-weight:400;color:var(--mute)}
+.padsvg{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .46 0 0 0 0 .36 0 0 0 .11 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E")}
+.padsvg polyline.m,.padsvg polyline.t,.day polyline{filter:url(#ink)}
+.seal{display:block;width:56px;height:56px;border-radius:50%;margin:14px auto 0;box-shadow:0 0 0 4px color-mix(in srgb,var(--oxide) 45%,transparent),0 6px 18px rgba(0,0,0,.25)}
+.reveal{animation:unfold .7s cubic-bezier(.2,.7,.2,1)}
+@keyframes unfold{from{clip-path:inset(0 0 100% 0);opacity:0;transform:translateY(8px)}to{clip-path:inset(0 0 0 0);opacity:1;transform:none}}
+.bloom{position:fixed;width:340px;height:340px;margin:-170px 0 0 -170px;border-radius:50%;pointer-events:none;z-index:7;background:radial-gradient(circle,rgba(20,56,107,.55),rgba(20,56,107,.18) 45%,transparent 70%);animation:bloom 1.7s ease-out forwards}
+@keyframes bloom{from{transform:scale(.15);opacity:0}25%{opacity:1}to{transform:scale(1.6);opacity:0}}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.18s}
+.breath{position:relative;display:grid;place-items:center;width:200px;height:200px;margin:18px auto 0;border:0;border-radius:50%;background:transparent;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.breath .ring{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--print) 30%,transparent),color-mix(in srgb,var(--print) 10%,transparent) 70%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--print) 45%,transparent);transform:scale(.62)}
+.breath.held .ring{background:radial-gradient(circle,color-mix(in srgb,var(--gold) 38%,transparent),color-mix(in srgb,var(--print) 14%,transparent) 72%)}
+.breath.invite .ring{animation:invite 2.4s ease-in-out infinite}
+@keyframes invite{50%{box-shadow:inset 0 0 0 3px var(--gold)}}
+.breath .btxt{position:relative;font:500 19px/1.2 "Cormorant Garamond",Georgia,serif;color:var(--ink);max-width:120px}
+.thx{border-left:3px solid var(--gold)}
+#keepsake{padding:0 0 40px}#keepsake .wrap{padding-left:16px;padding-right:16px}
+.kbar{display:flex;flex-direction:column;align-items:center;gap:4px;margin:8px 0 18px}
+#keepBody{background:#faf9f0;color:#14386b;border-radius:16px;padding:28px 22px}
+.kcover{text-align:center;padding:10px 0 26px}
+.kfern{display:block;width:min(70%,240px);margin:14px auto;border-radius:6px}
+.keye{font:600 12px Inter,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;margin:0;color:#4a6a95}
+.ktitle{font:500 34px/1.1 "Cormorant Garamond",Georgia,serif;margin:6px 0 4px}
+.kdates,.kcount{margin:2px 0;font-size:15px}
+.kh{font:500 24px "Cormorant Garamond",Georgia,serif;margin:0 0 12px;text-align:center}
+.ksheet{break-before:page;padding:14px 0 10px}
+.kgrid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px}
+.kcell{position:relative;aspect-ratio:1;border-radius:6px;background:rgba(20,56,107,.06)}
+.kcell.both{background:rgba(20,56,107,.13)}
+.kcell svg{width:100%;height:100%}.kcell span{position:absolute;left:3px;bottom:1px;font:600 8px Inter,system-ui,sans-serif;opacity:.55}
+.kx polyline{fill:none;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}.kx .m{stroke:#14386b}.kx .t{stroke:#a07b16}
+.kday{break-inside:avoid;border-top:1px solid rgba(20,56,107,.18);padding:18px 0 6px}
+.khead{display:flex;align-items:center;gap:12px}.kdate{margin:2px 0 0;font-weight:600}
+.kq{font:400 20px/1.4 "Cormorant Garamond",Georgia,serif;margin:12px 0 4px}
+.kcite{font-size:13px;margin:0 0 6px;color:#4a6a95}
+.knote{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;font-size:15px}.knote small{display:block;font-weight:700;font-size:12px;color:#4a6a95}
+.kfoot{font-size:12px;color:#4a6a95;text-align:center;margin:26px 0 0}
+@media print{body{background:#fff!important}header,footer,.noprint,#toast,#glow,#app,.fx,.bloom{display:none!important}#keepsake{padding:0}#keepBody{border-radius:0;padding:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media(prefers-reduced-motion:reduce){.reveal,.bloom,.breath.invite .ring{animation:none}.bloom{display:none}::view-transition-old(root),::view-transition-new(root){animation:none}}
+
 .skyrow{display:flex;align-items:center;gap:16px;margin:12px 0 0}
 #moon{width:64px;height:64px;flex:none}
 .skyrow .mtitle{margin:0}.skyrow .cite{margin:2px 0 0}
@@ -115,8 +154,8 @@ label small{font-weight:400;color:var(--mute)}
 @keyframes glow{0%{opacity:0}18%{opacity:1}36%{opacity:.35}54%{opacity:.9}100%{opacity:0}}
 @keyframes pulse{0%{transform:scale(1)}30%{transform:scale(1.25)}60%{transform:scale(.95)}100%{transform:scale(1)}}
 #print{display:block;width:min(100%,260px);margin:8px auto 0;border-radius:6px}
-#print .pin{fill:#faf9f0;fill-opacity:0;stroke:#faf9f0;stroke-width:.45;stroke-dasharray:1.4 1.4;stroke-opacity:.5}
-#print .pin.on{fill-opacity:1;stroke-dasharray:none;stroke-opacity:.9}
+#print .pin,.kfern .pin{fill:#faf9f0;fill-opacity:0;stroke:#faf9f0;stroke-width:.45;stroke-dasharray:1.4 1.4;stroke-opacity:.5}
+#print .pin.on,.kfern .pin.on{fill-opacity:1;stroke-dasharray:none;stroke-opacity:.9}
 #print.live .pin,#print.live #wash{transition:fill-opacity 2400ms ease,opacity 2400ms ease}
 .printt{text-align:center;font-weight:700;margin:10px 0 0}
 .lrow{margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--soft)}
@@ -167,6 +206,9 @@ footer a{color:var(--leaf)}
   <p id="sync" hidden></p>
 </div></header>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+  <filter id="ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.2" xChannelSelector="R" yChannelSelector="G"/></filter>
+</defs></svg>
 <main><div class="wrap">
 
   <section class="panel" id="setup" hidden>
@@ -221,6 +263,7 @@ footer a{color:var(--leaf)}
       <p id="banner" hidden></p>
       <blockquote id="quote"></blockquote>
       <p class="cite" id="cite"></p>
+      <img class="seal" id="seal" src="/fern.svg" alt="" hidden>
       <button class="btn" id="open" hidden>Open today's words</button>
     </section>
 
@@ -272,6 +315,16 @@ footer a{color:var(--leaf)}
       <p class="eyebrow">Thinking of you</p>
       <button class="beat" id="beat" aria-label="Send a heartbeat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c-6-4.6-9-7.7-9-11.2C3 7 5.1 5 7.6 5c1.8 0 3.3 1 4.4 2.6C13.1 6 14.6 5 16.4 5 18.9 5 21 7 21 9.8c0 3.5-3 6.6-9 11.2z"/></svg></button>
       <p class="beatnote">Tap to send <span id="beatName">them</span> a heartbeat. No words needed. It arrives as a soft glow on their screen.</p>
+      <button class="breath" id="breath" aria-describedby="breathStatus"><span class="ring" id="breathRing" aria-hidden="true"></span><span class="btxt" id="breathText">Hold to breathe together</span></button>
+      <p class="beatnote" id="breathStatus" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="thanksCard" hidden>
+      <p class="eyebrow">Appreciation</p>
+      <label for="thanksIn" id="thanksLabel">One thing I appreciated about them today</label>
+      <input id="thanksIn" maxlength="280" autocomplete="off" placeholder="Small things count most.">
+      <p class="beatnote" id="thanksSaved" aria-live="polite"></p>
+      <div id="thanksTheirs"></div>
     </section>
 
     <section class="stats">
@@ -285,6 +338,8 @@ footer a{color:var(--leaf)}
       <svg id="print" viewBox="0 0 200 260" role="img" aria-label="A fern print"></svg>
       <p class="printt" id="printt"></p>
       <p class="beatnote">Each day you both cross off develops one leaflet, from the base to the tip. Nothing fades.</p>
+      <button class="btn ghost" id="keepOpen">Open your keepsake</button>
+      <p class="beatnote">A printable book of your days so far: the fern, every X in both your hands, your reflections and appreciations. It is complete on day 99.</p>
     </section>
 
     <section class="card" id="lettersCard">
@@ -323,6 +378,13 @@ footer a{color:var(--leaf)}
     </details>
   </div>
 </div></main>
+
+<section id="keepsake" hidden>
+  <div class="wrap">
+    <div class="kbar noprint"><button class="btn" id="keepPrint">Print or save as PDF</button><button class="link" id="keepBack">Back to our days</button></div>
+    <div id="keepBody"></div>
+  </div>
+</section>
 
 <footer>
   <p>Made by Ousios with Claude. Claude chose and cited every quote, prompt and link. Belief traditions are cited from their own texts, not offered as fact, and none of this is therapy. Showing up for each other stays with you two.</p>

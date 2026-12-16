@@ -35,4 +35,17 @@ try {
   r = await call('GET', null, code); s = await r.json(); ok(s.letters[0].open === true && s.letters[0].body === 'REWRITTEN', 'letter opens on its day with the latest text');
   ok((await call('POST', { action: 'letter', who: 'a', opens, tz: 300, body: 'changed after' }, code)).status !== 200, 'opened letter cannot be changed');
 } finally { Date.now = realNow; }
+// breathing together and appreciation
+r = await call('POST', { action: 'hold', who: 'a', on: true }, code); s = await r.json(); ok(r.status === 200 && s.together === false && s.now > 0, 'holding alone is not together yet');
+r = await call('POST', { action: 'hold', who: 'b', on: true }, code); s = await r.json(); ok(s.together === true, 'both holding is together');
+await call('POST', { action: 'hold', who: 'a', on: false }, code);
+r = await call('POST', { action: 'hold', who: 'b', on: true }, code); s = await r.json(); ok(s.together === false, 'letting go ends it for the other');
+ok((await call('POST', { action: 'touch', who: 'a', kind: 'breathe' }, code)).status === 200, 'breathing invitation saves');
+r = await call('GET', null, code); s = await r.json(); ok(s.touchKinds.a === 'breathe' && s.touchKinds.b === 'beat', 'heartbeat kinds come back');
+ok((await call('POST', { action: 'thanks', day: '2026-12-16', who: 'b', text: 'the way you laughed' }, code)).status === 200, 'appreciation saves');
+r = await call('GET', null, code); s = await r.json(); ok(s.thanks.length === 1 && s.thanks[0].text === 'the way you laughed' && s.thanks[0].who === 'b', 'appreciation comes back');
+ok((await call('POST', { action: 'thanks', day: '2026-12-16', who: 'b', text: 'x'.repeat(400) }, code)).status === 200, 'long appreciation is trimmed, not refused');
+r = await call('GET', null, code); s = await r.json(); ok(s.thanks[0].text.length === 280, 'appreciation capped at 280 characters');
+await call('POST', { action: 'thanks', day: '2026-12-16', who: 'b', text: '' }, code);
+r = await call('GET', null, code); s = await r.json(); ok(s.thanks.length === 0, 'clearing an appreciation removes it');
 server.close(); console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
