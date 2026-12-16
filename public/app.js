@@ -455,7 +455,7 @@ function renderBirthForm() {
     // the month and day come from the birthday already on the calendar; only the year is new
     const bd = (settings.dates || []).find((d) => d.kind === 'birthday' && d.who === w), md = bd ? bd.md : '';
     const dateField = md ? `<div><label>Year of birth <small>born ${new Date(2000, +md.slice(0, 2) - 1, +md.slice(3)).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</small></label><input type="number" class="byear" inputmode="numeric" min="1900" max="${today.getFullYear()}" placeholder="e.g. 1990"></div>` : '<div><label>Date of birth</label><input type="date" class="bdate"></div>';
-    f.innerHTML = `<p class="lhead"></p><div class="two">${dateField}<div><label>Time <small>if known</small></label><input type="time" class="btime"></div></div><label>Place of birth</label><input class="bplace" autocomplete="off" placeholder="Start typing a city"><div class="bres" role="listbox"></div><p class="beatnote bchosen"></p>`;
+    f.innerHTML = `<p class="lhead"></p>${dateField}<div><label>Time of birth <small>if known</small></label><input type="time" class="btime"></div><label>Place of birth</label><input class="bplace" autocomplete="off" placeholder="Start typing a city"><div class="bres" role="listbox"></div><p class="beatnote bchosen"></p>`;
     f.dataset.md = md;
     f.querySelector('.lhead').textContent = w === me() ? `${nm(w)} (you)` : nm(w);
     if (md) f.querySelector('.byear').value = b.date ? b.date.slice(0, 4) : ''; else f.querySelector('.bdate').value = b.date || '';
