@@ -1164,7 +1164,8 @@ async function handleHash() {
     $('#joinNo').onclick = () => { couple = prev; prev ? start() : show('setup'); };
   } catch (e) {
     couple = prev; show(prev ? 'app' : 'setup');
-    const p = $('#setupErr'); p.hidden = false; p.textContent = 'That link didn\'t work. Ask for a fresh one from Settings and sharing.';
+    const msg = e && e.status === 404 ? 'That link didn\'t find a calendar. Copy "Link for this phone" again from Settings and sharing.' : 'Couldn\'t reach the calendar. Check the connection and tap Open again.';
+    for (const id of ['#setupErr', '#haveErr']) { const p = $(id); p.hidden = false; p.textContent = msg; }
     if (prev) start();
   }
   return true;
