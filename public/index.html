@@ -231,6 +231,7 @@ input::-webkit-date-and-time-value{text-align:left;min-height:1.45em}
 .beat{width:84px;height:84px;border-radius:50%;border:0;background:color-mix(in srgb,var(--gold) 16%,transparent);display:grid;place-items:center;margin:6px auto 0;cursor:pointer}
 .beat svg{width:42px;height:42px;fill:var(--gold)}
 .beat.sent svg{animation:pulse .9s ease-out}
+.have{border-bottom:1px dashed var(--soft);padding-bottom:18px;margin-bottom:22px}.have h2{font-size:22px}
 .beatnote{color:var(--mute);font-size:14px;margin:10px 0 0}
 #glow{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--gold) 38%,transparent),transparent 70%)}
 #glow.on{animation:glow 3.2s ease-in-out}
@@ -297,6 +298,12 @@ body.hasbar #toast{bottom:calc(82px + env(safe-area-inset-bottom))}
 <main><div class="wrap">
 
   <section class="panel" id="setup" hidden>
+    <form id="haveForm" class="have">
+      <h2>Already have a calendar?</h2>
+      <p>Paste the link for this phone, from Settings and sharing on a phone that's already in it. On a Home Screen app, this is how it finds your days.</p>
+      <div class="copyrow"><input id="haveLink" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Your calendar link" placeholder="https://our-99-days.vercel.app/#me-…"><button type="submit" id="haveGo">Open</button></div>
+      <p id="haveErr" class="locked" hidden></p>
+    </form>
     <h2>Begin your ninety-nine days</h2>
     <p>You'll get a private link to send your person. These details are stored with your calendar, never in the app's code.</p>
     <form id="setupForm">
@@ -455,8 +462,9 @@ body.hasbar #toast{bottom:calc(82px + env(safe-area-inset-bottom))}
           <div id="shareBox">
             <label for="setInv">Invite link for <span id="setInvName">them</span></label>
             <div class="copyrow"><input id="setInv" readonly><button id="copySetInv">Copy</button></div>
-            <label for="setMe">Link for your own other devices</label>
+            <label for="setMe">Link for this phone's Home Screen app, and your other devices</label>
             <div class="copyrow"><input id="setMe" readonly><button id="copySetMe">Copy</button></div>
+            <p class="beatnote">To keep Our days on your Home Screen: copy this link, then in Safari tap Share, then Add to Home Screen. Open the new icon and paste the link once. The Home Screen app keeps its own memory, so it needs this link the first time.</p>
           </div>
           <fieldset id="whoBox" class="who">
             <legend>This phone belongs to</legend>

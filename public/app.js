@@ -1124,6 +1124,14 @@ $('#leave').addEventListener('click', () => {
   store.del(LS_C); couple = null; clearInterval(pollT); location.hash = ''; location.reload();
 });
 
+// A Home Screen app keeps its own storage, so it starts empty: let it take the phone's link by paste.
+$('#haveForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const v = $('#haveLink').value.trim(), m = /#((?:me-[ab]|join)-[A-Za-z0-9_-]{32})\s*$/.exec(v), err = $('#haveErr');
+  if (!m) { err.hidden = false; err.textContent = 'That isn\'t a calendar link. Copy "Link for this phone" from Settings and sharing on a phone that\'s already in your calendar.'; return; }
+  err.hidden = true; $('#haveLink').value = '';
+  if (location.hash === '#' + m[1]) handleHash(); else location.hash = m[1];
+});
 async function handleHash() {
   const h = location.hash.slice(1);
   const j = /^join-([A-Za-z0-9_-]{32})$/.exec(h), m = /^me-([ab])-([A-Za-z0-9_-]{32})$/.exec(h);

@@ -83,6 +83,15 @@ document.dispatchEvent(new Event('visibilitychange'));await wait(700);R.sameNode
 await post({action:'touch',who:'b'});document.dispatchEvent(new Event('visibilitychange'));await wait(900);
 const d2=[...document.querySelectorAll('#face-charts .deep details')].find(x=>x.querySelector('summary').textContent===t);
 R.rebuilt=!d.isConnected;R.keptOpen=!!d2&&d2.open;R.scrollKept=Math.abs(window.scrollY-y)<=2;}}
+{const link=$('#setMe').value,saved=localStorage.getItem('ourdays.couple');R.meLink=/#me-a-/.test(link);localStorage.removeItem('ourdays.couple');
+const fr=document.createElement('iframe');fr.style.cssText='position:fixed;left:-2000px;top:0;width:390px;height:800px';fr.src='/';document.body.append(fr);
+for(let i=0;i<50&&!(fr.contentDocument&&fr.contentDocument.querySelector('#haveForm'));i++)await wait(100);await wait(600);
+const F=s=>fr.contentDocument.querySelector(s);R.freshSetup=!F('#setup').hidden;
+F('#haveLink').value='not a link';F('#haveForm').requestSubmit();await wait(100);R.badLink=!F('#haveErr').hidden;
+F('#haveLink').value='  '+link+' ';F('#haveForm').requestSubmit();for(let i=0;i<30&&F('#join').hidden;i++)await wait(100);
+R.addDevice=!F('#join').hidden&&/Add this device/.test(F('#joinTitle').textContent)&&/as Ada/.test(F('#joinText').textContent);
+F('#joinYes').click();for(let i=0;i<30&&F('#app').hidden;i++)await wait(100);await wait(300);
+R.freshOpened=!F('#app').hidden&&JSON.parse(localStorage.getItem('ourdays.couple')||'{}').who==='a';fr.remove();if(saved)localStorage.setItem('ourdays.couple',saved);}
 R.pageWide=document.documentElement.scrollWidth>document.documentElement.clientWidth;R.vw=innerWidth;
 ${process.env.FULLPRINT ? "$('#print').classList.remove('live');document.querySelectorAll('#print .pin').forEach(p=>p.classList.add('on'));$('#wash').setAttribute('opacity','0');document.querySelector('.printcard').scrollIntoView();" : ''}
 ${process.env.AXE ? "await new Promise(r=>{const sc=document.createElement('script');sc.src='/__axe.js';sc.onload=r;document.head.append(sc);});R.axe={};for(const f of ['day','calendar','together','sky','charts','base']){$('#facebar [data-go=\"'+f+'\"]').click();await wait(800);document.querySelectorAll('.deep details').forEach(d=>d.open=true);const res=await axe.run(document,{resultTypes:['violations']});R.axe[f]=res.violations.map(v=>v.id+'/'+v.impact+'/'+v.nodes.length+' '+v.nodes.slice(0,2).map(n=>n.target.join(' ')).join(' ; '));}" : ''}
@@ -143,7 +152,7 @@ const checks = [
   [/Vermont, US/.test(R.cityHits || ''), 'birth place search finds Burlington, Vermont'],
   [R.fieldW > 0.9 && R.radioW === 20, 'birth fields fill the form width; the phone-owner radios stay small'],
   [R.formKept === '08:30' && /^1991-\d\d-\d\d 08:30 Burlington, Vermont, US$/.test(R.savedBirthA || ''), 'birth details typed into the form survive a background refresh and save'],
-  [/^1988\|Year of birth\s*born December 20$/.test(R.benYear || ''), "Ben's birth date comes from his birthday; only the year is asked"],
+  [new RegExp('^1988\\|Year of birth\\s*born ' + (() => { const d = new Date(); d.setDate(d.getDate() + 5); return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }); })() + '$').test(R.benYear || ''), "Ben's birth date comes from his birthday; only the year is asked"],
   [R.replay && R.replayBtn, "Ben's line replays when the day opens"],
   [/^0 \/ 99/.test(R.printBefore || '') && /^1 \/ 99/.test(R.printAfter || '') && R.pin1 && !R.pin2 && /1 of 99/.test(R.printLabel || ''), 'print develops one leaflet for the shared X, with the count beside it'],
   [typeof R.durA === 'number', 'your stroke is saved with its timing (the synthetic stroke takes ~0 ms; npm test checks a real value)'],
@@ -159,6 +168,7 @@ const checks = [
   [/didn.t save/.test(R.saveFailToast || '') && R.nameKept, 'a failed settings save says so and changes nothing'],
   [R.det && R.detY > 300 && R.sameNode, 'a refresh with nothing new leaves the page untouched: open section stays open, no scroll'],
   [R.rebuilt && R.keptOpen && R.scrollKept, 'a refresh with news redraws without closing open sections or moving the page'],
+  [R.meLink && R.freshSetup && R.badLink && R.addDevice && R.freshOpened, 'a fresh Home Screen app opens your calendar from the pasted phone link, as you'],
   [!R.pageWide, 'no sideways scroll'], [!R.error, 'no script error']
 ];
 let f = 0; for (const [ok, label] of checks) { console.log((ok ? 'PASS ' : 'FAIL ') + label); if (!ok) f++; }
