@@ -95,6 +95,23 @@ blockquote.lock{color:var(--mute);font-style:italic;font-size:23px}
 .link{display:block;margin:6px auto 0;min-height:44px;padding:0 14px;border:0;background:none;color:var(--leaf);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 label{display:block;font-weight:700;font-size:14px;margin:16px 0 6px}
 label small{font-weight:400;color:var(--mute)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}
+.tab{min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--leaf);background:transparent;color:var(--leaf);font-weight:700}
+.tab.on{background:var(--leaf);color:var(--onleaf)}
+.wheel{display:block;width:min(100%,320px);margin:10px auto 0}
+.wplate{fill:color-mix(in srgb,var(--print) 8%,transparent);stroke:var(--soft);stroke-width:1}
+.wline{fill:none;stroke:var(--soft);stroke-width:1}
+.wsign{font:15px system-ui,sans-serif;fill:var(--mute);text-anchor:middle;dominant-baseline:central}
+.wpl{font:600 14px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central}.wpl.wang{font:700 9px Inter,system-ui,sans-serif}
+.wpl.pm{fill:var(--print)}.wpl.pt{fill:var(--gold)}
+.wtick{stroke-width:1}.wtick.pm{stroke:var(--print)}.wtick.pt{stroke:var(--gold)}
+.wasp{stroke:var(--ink);stroke-width:1;opacity:.45}.wasp.tense{stroke-dasharray:3 3}
+.plist{list-style:none;padding:0;margin:14px 0 0;columns:2;column-gap:14px;font-size:15px}.plist li{margin:0 0 6px;break-inside:avoid}.plist .pg{display:inline-block;width:20px;color:var(--print)}
+.year{background:var(--soft);border-radius:12px;padding:12px 14px;margin:14px 0 0}.year p{margin:4px 0 0}.ytitle{font:500 21px/1.25 "Cormorant Garamond",Georgia,serif}
+.bperson{border-top:1px solid var(--soft);padding:10px 0 6px}
+.bres{display:flex;flex-direction:column;gap:4px;margin:6px 0 0}
+.bopt{text-align:left;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--soft);background:var(--bg);color:var(--ink);font-size:15px}
+
 .padsvg{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .46 0 0 0 0 .36 0 0 0 .11 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E")}
 .padsvg polyline.m,.padsvg polyline.t,.day polyline{filter:url(#ink)}
 .seal{display:block;width:56px;height:56px;border-radius:50%;margin:14px auto 0;box-shadow:0 0 0 4px color-mix(in srgb,var(--oxide) 45%,transparent),0 6px 18px rgba(0,0,0,.25)}
@@ -333,6 +350,13 @@ footer a{color:var(--leaf)}
       <div><b id="sLeft">99</b><span>days to go</span></div>
     </section>
 
+    <section class="card" id="chartsCard" hidden>
+      <p class="eyebrow">Your charts</p>
+      <div class="tabs" id="chartTabs"></div>
+      <div id="chartBody"></div>
+      <p class="basis"><b>Belief tradition, cited from its own texts, not established fact.</b> Whole-sign houses and annual profections after Vettius Valens, <i>Anthology</i>; comparing two charts after Ptolemy, <i>Tetrabiblos</i>, Book IV, on marriage; composite charts after Robert Hand, <i>Planets in Composite</i> (1975). Positions computed on this phone with astronomy-engine.</p>
+    </section>
+
     <section class="card printcard">
       <p class="eyebrow">Your print</p>
       <svg id="print" viewBox="0 0 200 260" role="img" aria-label="A fern print"></svg>
@@ -361,6 +385,13 @@ footer a{color:var(--leaf)}
         <label><input type="radio" name="who" id="whoA"> <span id="whoAName">Partner A</span></label>
         <label><input type="radio" name="who" id="whoB"> <span id="whoBName">Partner B</span></label>
       </fieldset>
+      <form id="birthForm" class="who">
+        <p class="lhead" style="margin-top:6px">Birth details, for the charts</p>
+        <p class="beatnote">Kept with your calendar so both phones can draw both charts. Never in the public code. Birth details are often used as security questions, so share this calendar's links only with each other.</p>
+        <div id="birthPeople"></div>
+        <button class="btn" type="submit">Save birth details</button>
+        <p class="beatnote">Places from GeoNames (CC BY 4.0).</p>
+      </form>
       <form id="editForm">
         <div class="two">
           <div><label for="eMe">Your name</label><input id="eMe" maxlength="40"></div>

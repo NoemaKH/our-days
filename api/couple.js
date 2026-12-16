@@ -13,7 +13,15 @@ export function cleanSettings(s) {
   const names = { a: str(s.names && s.names.a, 40), b: str(s.names && s.names.b, 40) };
   const dates = Array.isArray(s.dates) ? s.dates.slice(0, 6).filter((d) => d && MD.test(d.md) && ['birthday', 'anniversary'].includes(d.kind))
     .map((d) => ({ md: d.md, kind: d.kind, who: ['a', 'b'].includes(d.who) ? d.who : '' })) : [];
-  return { start, names, dates };
+  const births = {};
+  for (const w of ['a', 'b']) {
+    const b = s.births && s.births[w]; if (!b || typeof b !== 'object' || !DAY.test(b.date)) continue;
+    const y = +b.date.slice(0, 4), pl = b.place || {};
+    const lat = +pl.lat, lon = +pl.lon, tz = typeof pl.tz === 'string' ? pl.tz : '';
+    if (y < 1900 || y > new Date().getFullYear() || !(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180) || !/^[A-Za-z]+(\/[A-Za-z0-9_+\-]+){0,2}$/.test(tz) || tz.length > 40) continue;
+    births[w] = { date: b.date, time: /^([01]\d|2[0-3]):[0-5]\d$/.test(b.time || '') ? b.time : '', place: { name: str(pl.name, 90), lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100, tz } };
+  }
+  return { start, names, dates, births };
 }
 
 export function cleanMark(b) {

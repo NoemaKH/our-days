@@ -46,7 +46,7 @@
   }
 
   // natal: [{who:'a'|'b', pos:"Ben's" | 'your', md:'MM-DD'}]
-  function day(d, natal) {
+  function day(d, natal, extra) {
     const noon = at(d, 12), eve = at(d, 21), mid0 = at(d, 0), mid1 = at(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1), 0);
     const angle = A.MoonPhase(eve), illum = A.Illumination('Moon', eve).phase_fraction;
     const mSign = signOf(lon('Moon', eve));
@@ -103,8 +103,8 @@
     }
     const rank = { natal: 0, station: 1, ingress: 2, aspect: 3, moon: 4, retro: 5 };
     const moonLine = tr.find((x) => x.kind === 'moon');
-    const rest = tr.filter((x) => x.kind !== 'moon').sort((x, y) => rank[x.kind] - rank[y.kind] || (x.orb || 0) - (y.orb || 0));
-    return { moon, visible, transits: [moonLine, ...rest.slice(0, 3)], eclipse: eclipseOn(d) };
+    const rest = tr.filter((x) => x.kind !== 'moon').concat(extra || []).sort((x, y) => rank[x.kind] - rank[y.kind] || (x.orb || 0) - (y.orb || 0));
+    return { moon, visible, transits: [moonLine, ...rest.slice(0, 4)], eclipse: eclipseOn(d) };
   }
 
   // eclipses: computed once per range and cached by local date key
@@ -128,6 +128,99 @@
     while (q.time.date < to) { out[key(q.time.date)] = ['new', 'first', 'full', 'last'][q.quarter]; q = A.NextMoonQuarter(q); }
     return out;
   }
-  const api = { day, quarters, phaseName, SIGNS, GLYPH };
+  // ---------- birth charts (whole-sign houses, classical seven planets plus the angles) ----------
+  const RULER = ['Mars', 'Venus', 'Mercury', 'Moon', 'Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Saturn', 'Jupiter'];
+  // House topics after the Hellenistic tradition (Vettius Valens, Anthology)
+  const HOUSE = ['the body and the self', 'livelihood and resources', 'siblings, words and short journeys', 'home, roots and parents', 'pleasure, creativity and children', 'work, health and daily care', 'partnership and marriage', 'what passes between people, and endings', 'travel, study and the sacred', 'work in the world and reputation', 'friends, hopes and good fortune', 'solitude, retreat and what is hidden'];
+  const ORD = (n) => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
+  const D2R = Math.PI / 180;
+  // local wall time in an IANA zone -> UTC instant (uses the browser's historical zone data)
+  function tzOffsetMs(ms, tz) {
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const p = {}; for (const x of f.formatToParts(new Date(ms))) p[x.type] = x.value;
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - ms;
+  }
+  function toUTC(date, time, tz) {
+    const [y, m, d] = date.split('-').map(Number), [hh, mm] = (time || '12:00').split(':').map(Number);
+    const wall = Date.UTC(y, m - 1, d, hh, mm);
+    let t = wall - tzOffsetMs(wall, tz); t = wall - tzOffsetMs(t, tz);
+    return new Date(t);
+  }
+  function angles(t, lat, lonE) {
+    const ramc = norm(A.SiderealTime(t) * 15 + lonE) * D2R, eps = A.e_tilt(A.MakeTime(t)).tobl * D2R, ph = lat * D2R;
+    const mc = norm(Math.atan2(Math.sin(ramc), Math.cos(ramc) * Math.cos(eps)) / D2R);
+    const asc = norm(Math.atan2(Math.cos(ramc), -(Math.sin(ramc) * Math.cos(eps) + Math.tan(ph) * Math.sin(eps))) / D2R);
+    return { asc, mc };
+  }
+  // birth: {date:'YYYY-MM-DD', time:'HH:MM'|'' , place:{lat, lon, tz, name}}
+  function chart(birth) {
+    if (!birth || !/^\d{4}-\d\d-\d\d$/.test(birth.date) || !birth.place) return null;
+    const timeKnown = /^\d\d:\d\d$/.test(birth.time || '');
+    const t = toUTC(birth.date, timeKnown ? birth.time : '12:00', birth.place.tz);
+    const pts = {}; for (const b of PLANETS) pts[b] = lon(b, t);
+    const c = { t, timeKnown, pts, date: birth.date };
+    if (timeKnown) { const an = angles(t, birth.place.lat, birth.place.lon); pts.Ascendant = an.asc; pts.Midheaven = an.mc; c.ascSign = signOf(an.asc); }
+    return c;
+  }
+  const place = (l) => { const s = signOf(l), deg = norm(l) - s * 30; return { sign: SIGNS[s], deg: Math.floor(deg), min: Math.floor((deg % 1) * 60) }; };
+  // annual profection: one sign per year of life, counted from the rising sign
+  function profection(c, d) {
+    if (!c || !c.timeKnown) return null;
+    const [by, bm, bd] = c.date.split('-').map(Number);
+    let age = d.getFullYear() - by; if (d.getMonth() + 1 < bm || (d.getMonth() + 1 === bm && d.getDate() < bd)) age--;
+    if (age < 0) return null;
+    const house = (age % 12) + 1, sign = (c.ascSign + age) % 12;
+    const from = new Date(by + age, bm - 1, bd), to = new Date(by + age + 1, bm - 1, bd);
+    return { age, house, houseName: `${ORD(house)} house`, topic: HOUSE[house - 1], sign: SIGNS[sign], lord: RULER[sign], from, to };
+  }
+  const MEANS2 = Object.assign({}, MEANS, { Ascendant: 'how each meets the world', Midheaven: 'the path in the world' });
+  // synastry: one chart's points aspecting the other's
+  function synastry(a, b) {
+    if (!a || !b) return [];
+    const use = (c) => Object.keys(c.pts).filter((k) => k !== 'Midheaven' && (k !== 'Moon' || c.timeKnown));
+    const out = [];
+    for (const p of use(a)) for (const q of use(b)) {
+      const s = sep(a.pts[p], b.pts[q]), lum = ['Sun', 'Moon'].includes(p) || ['Sun', 'Moon'].includes(q);
+      const orbMax = lum ? 6 : p === 'Ascendant' || q === 'Ascendant' ? 5 : 4;
+      for (const asp of ASPECTS) {
+        const orb = Math.abs(s - asp.deg); if (orb > orbMax) continue;
+        const love = ['Venus', 'Mars', 'Moon', 'Sun', 'Ascendant'], w = orb - (love.includes(p) && love.includes(q) ? 1.5 : 0);
+        out.push({ a: p, b: q, aspect: asp.name, orb, w, verb: asp.verb, invite: asp.invite });
+      }
+    }
+    return out.sort((x, y) => x.w - y.w);
+  }
+  // composite: the midpoint of each pair of points, along the shorter arc
+  function composite(a, b) {
+    if (!a || !b) return null;
+    const mid = (x, y) => { const d = norm(y - x); return norm(d > 180 ? x + (d - 360) / 2 : x + d / 2); };
+    const pts = {}; for (const k of PLANETS) pts[k] = mid(a.pts[k], b.pts[k]);
+    if (a.timeKnown && b.timeKnown) { pts.Ascendant = mid(a.pts.Ascendant, b.pts.Ascendant); pts.Midheaven = mid(a.pts.Midheaven, b.pts.Midheaven); }
+    return { pts, timeKnown: a.timeKnown && b.timeKnown, moonApprox: !(a.timeKnown && b.timeKnown) };
+  }
+  // daily transits to full charts and to the composite; lords of the year rank first
+  // targets: [{label:"your" | "Ben's" | 'your composite', chart, lord}]
+  function personal(d, targets) {
+    const noon = at(d, 12), out = [];
+    const T = {}; for (const b of PLANETS) T[b] = lon(b, noon);
+    for (const g of targets) {
+      if (!g.chart) continue;
+      const pts = ['Sun', 'Venus', 'Mars'].concat(g.chart.timeKnown ? ['Moon', 'Ascendant'] : []);
+      for (const tb of ['Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Moon']) for (const np of pts) {
+        if (tb === 'Sun' && np === 'Sun' && !g.composite) continue; // the birthday itself
+        const s = sep(T[tb], g.chart.pts[np]);
+        for (const asp of ASPECTS) {
+          if (tb === 'Moon' && asp.deg !== 0) continue;
+          if (asp.deg === 60) continue;
+          const lim = tb === 'Moon' ? 4 : ['Jupiter', 'Saturn'].includes(tb) ? 0.6 : 1, orb = Math.abs(s - asp.deg);
+          if (orb > lim) continue;
+          const isLord = g.lord === tb;
+          out.push({ kind: 'natal', title: `${tb} ${asp.name} ${g.label} ${np}`, text: `The tradition reads this as ${MEANS[tb]} ${asp.verb} with ${MEANS2[np]}${g.composite ? ' in the chart you make together' : ''}.${isLord ? ` ${tb} rules ${g.label === 'your' ? 'your' : g.label} year.` : ''}`, invite: asp.invite, orb: orb - (isLord ? 2 : 0) - (g.composite ? 0.5 : 0) });
+        }
+      }
+    }
+    return out.sort((x, y) => x.orb - y.orb);
+  }
+  const api = { day, quarters, phaseName, SIGNS, GLYPH, chart, profection, synastry, composite, personal, place, toUTC, angles, RULER, MEANS: MEANS2 };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.OurSky = api;
 })(typeof window !== 'undefined' ? window : globalThis);

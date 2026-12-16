@@ -32,6 +32,13 @@ ev('pointerup');await wait(300);R.breathAfter=$('#breathStatus').textContent+'|'
 $('#thanksIn').value='your patience';$('#thanksIn').dispatchEvent(new Event('input'));$('#thanksIn').dispatchEvent(new Event('blur'));await wait(500);
 await post0({action:'thanks',day:tk,who:'b',text:'how you listened'});document.dispatchEvent(new Event('visibilitychange'));await wait(500);R.thanksTheirs=$('#thanksTheirs').textContent;
 const st3=await (await fetch('/api/couple',{headers:{'x-couple':code}})).json();R.thanksServer=st3.thanks.map(t=>t.who+':'+t.text).sort().join('/');R.breatheKind=st3.touchKinds.a;
+{const st0=await (await fetch('/api/couple',{headers:{'x-couple':code}})).json();const se=st0.settings;se.births={a:{date:'1990-07-04',time:'12:00',place:{name:'Burlington, Vermont, US',lat:44.48,lon:-73.21,tz:'America/New_York'}},b:{date:'1988-12-29',time:'',place:{name:'Portland, Maine, US',lat:43.66,lon:-70.26,tz:'America/New_York'}}};
+await post0({action:'settings',settings:se});document.dispatchEvent(new Event('visibilitychange'));await wait(700);
+R.tabs=[...document.querySelectorAll('#chartTabs .tab')].map(b=>b.textContent).join('|');R.wheelGlyphs=document.querySelectorAll('#chartBody .wpl').length;R.year=(document.querySelector('#chartBody .ytitle')||{}).textContent;R.plist=document.querySelectorAll('#chartBody .plist li').length;R.ctop=Math.round($('#chartsCard').getBoundingClientRect().top+scrollY);
+[...document.querySelectorAll('#chartTabs .tab')].find(b=>b.textContent==='Together').click();await wait(100);R.syn=document.querySelectorAll('#chartBody .tr').length;R.synLines=document.querySelectorAll('#chartBody .wasp').length;R.comp=$('#chartBody').textContent.includes('Composite Sun in');${process.env.STOPAT==='chartus'?"document.querySelector('#chartsCard').scrollIntoView();throw 'stop';":''}R.wheelBoth=document.querySelectorAll('#chartBody .wpl').length;
+[...document.querySelectorAll('#chartTabs .tab')].find(b=>/Ben/.test(b.textContent)).click();await wait(100);R.benNoTime=/no rising sign/.test($('#chartBody').textContent);${process.env.STOPAT==='chartben'?"throw 'stop';":''}
+R.skyHasPersonal=[...document.querySelectorAll('#transits .tr b')].map(b=>b.textContent).join('|');
+$('#settings').open=true;const bp=document.querySelector('#birthPeople .bplace');bp.focus();bp.value='Burl';bp.dispatchEvent(new Event('input'));await wait(1500);R.cityHits=[...document.querySelectorAll('#birthPeople .bopt')].map(b=>b.textContent).slice(0,8).join('|');bp.blur();$('#settings').open=false;}
 window.print=()=>{R.printed=true};$('#keepOpen').click();await wait(200);${process.env.STOPAT==='keep'?"throw 'stop';":''}R.keepShown=!$('#keepsake').hidden&&$('#app').hidden;R.keepCells=document.querySelectorAll('.kcell').length;R.keepBoth=document.querySelectorAll('.kcell.both').length;R.keepText=$('#keepBody').textContent;R.kpos=[scrollY,$('.kcover').getBoundingClientRect().top,$('.kcover').offsetHeight,$('.ksheet').offsetHeight,$('#keepBody').offsetHeight,document.documentElement.scrollHeight,innerHeight].join(',');R.kfern=$('.kfern').getBoundingClientRect().height;
 $('#keepPrint').click();$('#keepBack').click();await wait(100);R.keepBack=!$('#app').hidden&&$('#keepsake').hidden;}
 
@@ -88,6 +95,10 @@ const checks = [
   [/^\|Hold to breathe together$/.test(R.breathAfter || '') && R.breatheKind === 'breathe', 'letting go resets, and Ben was invited to breathe'],
   [/Ben appreciated about you/.test(R.thanksTheirs || '') && /how you listened/.test(R.thanksTheirs || '') && R.thanksServer === 'a:your patience/b:how you listened', 'appreciations save and show'],
   [R.keepShown && R.keepCells === 99 && R.keepBoth === 1 && /Day 1/.test(R.keepText || '') && /your patience/.test(R.keepText || '') && /from ben/.test(R.keepText || '') && R.printed && R.keepBack, 'keepsake builds 99 cells, the day, both voices, prints and returns'],
+  [R.tabs === 'Ada (you)|Ben|Together' && R.wheelGlyphs === 9 && R.plist === 9 && /house year in \w+, ruled by \w+/.test(R.year || ''), "Ada's chart: wheel, nine points, profection year"],
+  [R.syn >= 1 && R.synLines === R.syn && R.comp && R.wheelBoth === 16, 'together: both rings, aspect lines, synastry readings, composite'],
+  [R.benNoTime, 'a chart without a birth time says what it cannot show'],
+  [/Vermont, US/.test(R.cityHits || ''), 'birth place search finds Burlington, Vermont'],
   [R.replay && R.replayBtn, "Ben's line replays when the day opens"],
   [/^0 \/ 99/.test(R.printBefore || '') && /^1 \/ 99/.test(R.printAfter || '') && R.pin1 && !R.pin2 && /1 of 99/.test(R.printLabel || ''), 'print develops one leaflet for the shared X, with the count beside it'],
   [typeof R.durA === 'number', 'your stroke is saved with its timing (the synthetic stroke takes ~0 ms; npm test checks a real value)'],

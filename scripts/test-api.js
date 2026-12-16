@@ -48,4 +48,12 @@ ok((await call('POST', { action: 'thanks', day: '2026-12-16', who: 'b', text: 'x
 r = await call('GET', null, code); s = await r.json(); ok(s.thanks[0].text.length === 280, 'appreciation capped at 280 characters');
 await call('POST', { action: 'thanks', day: '2026-12-16', who: 'b', text: '' }, code);
 r = await call('GET', null, code); s = await r.json(); ok(s.thanks.length === 0, 'clearing an appreciation removes it');
+// birth details for the charts
+const bset = { start: '2026-12-16', names: { a: 'A', b: 'B' }, dates: [], births: { a: { date: '1990-07-04', time: '12:00', place: { name: 'Burlington, Vermont, US', lat: 44.4759, lon: -73.2121, tz: 'America/New_York' } }, b: { date: '1988-02-30x', time: '', place: { lat: 1, lon: 1, tz: 'UTC' } } } };
+ok((await call('POST', { action: 'settings', settings: bset }, code)).status === 200, 'settings with birth details save');
+r = await call('GET', null, code); s = await r.json();
+ok(s.settings.births.a.place.lat === 44.48 && s.settings.births.a.time === '12:00' && !s.settings.births.b, 'birth details kept, rounded to about a kilometre; a bad date dropped');
+const bad = JSON.parse(JSON.stringify(bset)); bad.births.a.place.tz = 'x; drop table'; bad.births.a.time = '25:99';
+await call('POST', { action: 'settings', settings: bad }, code); r = await call('GET', null, code); s = await r.json();
+ok(!s.settings.births.a, 'a bad time zone is refused');
 server.close(); console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

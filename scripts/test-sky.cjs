@@ -13,7 +13,30 @@ let f = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (
   const e2 = S.day(new Date(2027, 1, 6), []); ok(/annular solar eclipse/.test(e2.eclipse), 'annular solar eclipse found on 2027-02-06');
   const m = S.day(new Date(2027, 1, 25), []); ok(m.transits.some((t) => t.title === 'Mars is retrograde'), 'Mars retrograde around its February 2027 opposition');
   const b = S.day(new Date(2026, 11, 29), [{ who: 'b', md: '12-29', pos: "Ben's" }]); ok(/Capricorn/.test(b.transits.find((t) => t.kind === 'natal').text), 'a Dec 29 birthday gives a Capricorn Sun');
-  ok(b.transits.length <= 4 && b.transits[0].kind === 'moon', 'at most four transits, the Moon first');
+  ok(b.transits.length <= 5 && b.transits[0].kind === 'moon', 'the Moon first, then at most four more');
   ok(!/\ba (air|earth|annular)\b/.test(JSON.stringify(S.day(new Date(2027, 1, 6), []))), 'articles read right (an air, an earth)');
+  // birth charts
+  ok(S.toUTC('1990-07-04', '12:00', 'America/New_York').toISOString() === '1990-07-04T16:00:00.000Z', 'summer birth in New York converts with daylight time (UTC-4)');
+  ok(S.toUTC('1990-01-04', '12:00', 'America/New_York').toISOString() === '1990-01-04T17:00:00.000Z', 'winter birth in New York converts with standard time (UTC-5)');
+  ok(S.toUTC('1990-07-04', '12:00', 'Asia/Kolkata').toISOString() === '1990-07-04T06:30:00.000Z', 'half-hour zone converts (UTC+5:30)');
+  // the Ascendant must sit on the eastern horizon: an independent check through astronomy-engine's own horizon maths
+  let worst = 0, east = true;
+  for (const [iso, lat, lon] of [['1990-07-04T16:00Z', 44.48, -73.21], ['1985-12-29T03:15Z', 51.5, -0.13], ['2001-03-20T22:40Z', -33.87, 151.21], ['1975-09-09T09:05Z', 64.13, -21.9], ['1999-06-01T12:00Z', 0.5, 30]]) {
+    const t = new Date(iso), { asc } = S.angles(t, lat, lon), eps = A.e_tilt(A.MakeTime(t)).tobl * Math.PI / 180, l = asc * Math.PI / 180;
+    const ra = Math.atan2(Math.sin(l) * Math.cos(eps), Math.cos(l)) * 12 / Math.PI, dec = Math.asin(Math.sin(eps) * Math.sin(l)) * 180 / Math.PI;
+    const h = A.Horizon(t, new A.Observer(lat, lon, 0), (ra + 24) % 24, dec, null);
+    worst = Math.max(worst, Math.abs(h.altitude)); if (!(h.azimuth > 0 && h.azimuth < 180)) east = false;
+  }
+  ok(worst < 0.05 && east, `Ascendant lies on the eastern horizon at five places (worst altitude ${worst.toFixed(4)}°)`);
+  const c = S.chart({ date: '1990-07-04', time: '12:00', place: { lat: 44.48, lon: -73.21, tz: 'America/New_York' } });
+  ok(c && c.timeKnown && c.pts.Sun > 101 && c.pts.Sun < 103 && Number.isInteger(c.ascSign), 'a full chart has the Sun in early Cancer and a rising sign');
+  const nt = S.chart({ date: '1990-07-04', time: '', place: { lat: 44.48, lon: -73.21, tz: 'America/New_York' } });
+  ok(nt && !nt.timeKnown && nt.pts.Ascendant === undefined && S.profection(nt, new Date(2027, 0, 1)) === null, 'without a birth time there is no Ascendant and no profection');
+  const p0 = S.profection(c, new Date(1990, 6, 4)), p36 = S.profection(c, new Date(2026, 6, 3)), p36b = S.profection(c, new Date(2026, 6, 4));
+  ok(p0.house === 1 && p0.sign === S.SIGNS[c.ascSign], 'age 0 is a 1st-house year in the rising sign');
+  ok(p36.age === 35 && p36.house === 12 && p36b.age === 36 && p36b.house === 1, 'the profection year turns on the birthday (35 -> 12th, 36 -> 1st)');
+  const same = S.synastry(c, c); ok(same.length && same[0].orb < 1e-9 && same[0].aspect === 'conjunct', 'a chart against itself is all exact conjunctions');
+  const cp = S.composite({ pts: { Sun: 350, Moon: 0, Mercury: 0, Venus: 0, Mars: 0, Jupiter: 0, Saturn: 0 }, timeKnown: false }, { pts: { Sun: 10, Moon: 0, Mercury: 0, Venus: 0, Mars: 0, Jupiter: 0, Saturn: 0 }, timeKnown: false });
+  ok(Math.abs(cp.pts.Sun) < 1e-9 || Math.abs(cp.pts.Sun - 360) < 1e-9, 'composite takes the shorter-arc midpoint (350° and 10° -> 0°)');
   console.log(f ? `${f} FAILED` : 'all passed'); process.exit(f ? 1 : 0);
 })();

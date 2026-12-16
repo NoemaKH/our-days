@@ -216,7 +216,7 @@ function renderSettings() {
   $('#eStart').value = settings.start; $('#eBdThem').value = md(them(), 'birthday'); $('#eBdMe').value = md(me(), 'birthday'); $('#eAnni').value = md('', 'anniversary');
 }
 
-function render() { renderHeader(); renderGrid(); renderContent(); renderSettings(); renderPrint(); renderBeat(); renderThanks(); renderLetters(); }
+function render() { renderHeader(); renderGrid(); renderContent(); renderSettings(); renderPrint(); renderBeat(); renderThanks(); renderLetters(); renderCharts(); renderBirthForm(); }
 
 function showSync() {
   const s = $('#sync'); s.hidden = false;
@@ -341,8 +341,11 @@ function renderSky() {
   const card = $('#skyCard');
   if (!SKY || !inJourney(sel)) { card.hidden = true; return; }
   let r; try {
-    const natal = (settings.dates || []).filter((d) => d.kind === 'birthday' && (d.who === 'a' || d.who === 'b')).map((d) => ({ who: d.who, md: d.md, pos: d.who === me() ? 'your' : `${nm(d.who)}'s` }));
-    r = SKY.day(parse(sel), natal);
+    const ch = charts(), pos = (w) => (w === me() ? 'your' : `${nm(w)}'s`);
+    const natal = (settings.dates || []).filter((d) => d.kind === 'birthday' && (d.who === 'a' || d.who === 'b') && !ch[d.who]).map((d) => ({ who: d.who, md: d.md, pos: pos(d.who) }));
+    const targets = ['a', 'b'].filter((w) => ch[w]).map((w) => { const pf = SKY.profection(ch[w], parse(sel)); return { label: pos(w), chart: ch[w], lord: pf && pf.lord }; });
+    if (ch.comp) targets.push({ label: 'your composite', chart: ch.comp, composite: true });
+    r = SKY.day(parse(sel), natal, SKY.personal(parse(sel), targets));
   } catch (e) { card.hidden = true; return; }
   card.hidden = false;
   $('#skyWhen').textContent = sel === tkey ? 'The sky tonight' : `The sky on ${parse(sel).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`;
@@ -363,6 +366,124 @@ function renderSky() {
     t.append(d);
   }
 }
+
+// ---------- charts ----------
+let chartKey = '', chartCache = {}, chartTab = '';
+function charts() {
+  const b = (settings && settings.births) || {}, k = JSON.stringify(b);
+  if (k !== chartKey && SKY) { chartKey = k; chartCache = {}; try { for (const w of ['a', 'b']) if (b[w]) chartCache[w] = SKY.chart(b[w]); if (chartCache.a && chartCache.b) chartCache.comp = SKY.composite(chartCache.a, chartCache.b); } catch (e) { chartCache = {}; } }
+  return chartCache;
+}
+const VS = '\uFE0E', SIGN_G = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
+const PG = (k) => (SKY.GLYPH[k] ? SKY.GLYPH[k] + VS : k === 'Ascendant' ? 'AC' : 'MC');
+// rings: [{pts, cls}], inner first; lines: [[lonA, lonB, cls]]
+function wheel(rings, base, lines) {
+  const C = 150, R = 142, r2 = 116, ang = (l) => (180 + (l - base)) * Math.PI / 180, X = (l, r) => (C + r * Math.cos(ang(l))).toFixed(1), Y = (l, r) => (C - r * Math.sin(ang(l))).toFixed(1);
+  let h = `<circle cx="${C}" cy="${C}" r="${R}" class="wplate"/><circle cx="${C}" cy="${C}" r="${r2}" class="wline"/>`;
+  for (let i = 0; i < 12; i++) { const l = i * 30; h += `<line x1="${X(l, r2)}" y1="${Y(l, r2)}" x2="${X(l, R)}" y2="${Y(l, R)}" class="wline"/><text x="${X(l + 15, 129)}" y="${Y(l + 15, 129)}" class="wsign">${SIGN_G[i] + VS}</text>`; }
+  for (const [p, q, cls] of lines || []) h += `<line x1="${X(p, 52)}" y1="${Y(p, 52)}" x2="${X(q, 52)}" y2="${Y(q, 52)}" class="wasp ${cls}"/>`;
+  h += `<circle cx="${C}" cy="${C}" r="52" class="wline"/>`;
+  rings.forEach((ring, i) => {
+    const rad = rings.length === 1 ? 92 : i === 0 ? 70 : 97;
+    const ks = Object.keys(ring.pts).sort((x, y) => ring.pts[x] - ring.pts[y]); let last = -99, bump = 0;
+    for (const k of ks) {
+      const l = ring.pts[k]; bump = l - last < 8 ? (bump ? 0 : 12) : 0; last = l;
+      const tr = i === 1 || rings.length === 1 ? [r2 - 7, r2] : [52, 58];
+      h += `<line x1="${X(l, tr[0])}" y1="${Y(l, tr[0])}" x2="${X(l, tr[1])}" y2="${Y(l, tr[1])}" class="wtick ${ring.cls}"/><text x="${X(l, rad - (bump ? 11 : 0))}" y="${Y(l, rad - (bump ? 11 : 0))}" class="wpl ${ring.cls}${k.length > 7 ? ' wang' : ''}"><title>${k}</title>${PG(k)}</text>`;
+    }
+  });
+  return h;
+}
+function renderCharts() {
+  const card = $('#chartsCard'); if (!SKY) { card.hidden = true; return; }
+  card.hidden = false;
+  const ch = charts(), tabs = $('#chartTabs'), have = ['a', 'b'].filter((w) => ch[w]);
+  if (!chartTab || (chartTab !== 'us' && !ch[chartTab])) chartTab = ch[me()] ? me() : have[0] || '';
+  tabs.textContent = '';
+  for (const t of [...have, ...(ch.comp ? ['us'] : [])]) {
+    const b = document.createElement('button'); b.className = 'tab' + (t === chartTab ? ' on' : ''); b.setAttribute('aria-pressed', t === chartTab);
+    b.textContent = t === 'us' ? 'Together' : t === me() ? `${nm(t)} (you)` : nm(t);
+    b.addEventListener('click', () => { chartTab = t; renderCharts(); }); tabs.append(b);
+  }
+  const body = $('#chartBody'); body.textContent = '';
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 300 300'); svg.setAttribute('class', 'wheel'); svg.setAttribute('role', 'img');
+  if (!have.length) { body.append(el('p', 'beatnote', 'Add birth details in Settings to draw your charts: date, time and place. Each of you can add your own.')); return; }
+  const pos = (w) => (w === me() ? 'Your' : `${nm(w)}'s`), fmtP = (l) => { const p = SKY.place(l); return `${p.deg}° ${p.sign}`; };
+  if (chartTab !== 'us') {
+    const c = ch[chartTab];
+    svg.innerHTML = wheel([{ pts: c.pts, cls: chartTab === me() ? 'pm' : 'pt' }], c.timeKnown ? c.pts.Ascendant : 0, []);
+    svg.setAttribute('aria-label', `${pos(chartTab)} birth chart`); body.append(svg);
+    const ul = el('ul', 'plist');
+    for (const k of Object.keys(c.pts)) { const li = el('li'); li.append(el('span', 'pg', PG(k)), el('b', '', k), ' ' + fmtP(c.pts[k]) + (k === 'Moon' && !c.timeKnown ? ' (approximate)' : '')); ul.append(li); }
+    body.append(ul);
+    const pf = SKY.profection(c, today);
+    if (pf) {
+      const f = (d) => d.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+      const y = el('div', 'year'); y.append(el('p', 'keye', `${pos(chartTab)} year · age ${pf.age}`), el('p', 'ytitle', `${[8, 11, 18].includes(pf.house) ? 'An' : 'A'} ${pf.houseName.replace(' ', '-')} year in ${pf.sign}, ruled by ${pf.lord}`), el('p', '', `The tradition reads the ${pf.houseName} as ${pf.topic}. ${f(pf.from)} to ${f(pf.to)}. When ${pf.lord} is active in the sky, the sky card says so.`));
+      body.append(y);
+    } else body.append(el('p', 'beatnote', 'Without a birth time there is no rising sign, so no houses or profection year. The Moon is approximate.'));
+  } else {
+    const syn = SKY.synastry(ch[me()] || ch.a, ch[them()] || ch.b).slice(0, 6), A0 = ch[me()] || ch.a, B0 = ch[them()] || ch.b;
+    const tense = (a) => a === 'square' || a === 'opposite';
+    svg.innerHTML = wheel([{ pts: A0.pts, cls: 'pm' }, { pts: B0.pts, cls: 'pt' }], A0.timeKnown ? A0.pts.Ascendant : 0, syn.map((x) => [A0.pts[x.a], B0.pts[x.b], tense(x.aspect) ? 'tense' : 'flow']));
+    svg.setAttribute('aria-label', 'Both charts together, with the closest aspects between them drawn across the centre'); body.append(svg);
+    body.append(el('p', 'key', ''));
+    body.lastChild.innerHTML = '<i style="background:var(--print)"></i>you, inside <i style="background:var(--gold)"></i>them, outside · lines: solid flows, dashed asks for effort';
+    body.append(el('p', 'skyh', 'Where your charts meet'));
+    for (const x of syn) {
+      const d = el('div', 'tr'); d.append(el('b', '', `Your ${x.a} ${x.aspect} ${nm(them())}'s ${x.b}`), el('p', '', `The tradition reads this as your ${SKY.MEANS[x.a].replace(/^the /, '')} and ${nm(them())}'s ${SKY.MEANS[x.b].replace(/^the /, '')} ${x.verb}.`), el('p', 'inv', x.invite)); body.append(d);
+    }
+    const cp = ch.comp, cs = SKY.place(cp.pts.Sun).sign, el2 = SKY.SIGNS.indexOf(cs) % 4;
+    const ELEM = ['fire: warmth, courage and play', 'earth: steadiness, building and the senses', 'air: conversation, ideas and friendship', 'water: feeling, devotion and depth'];
+    body.append(el('p', 'skyh', 'The chart you make together'));
+    body.append(el('p', '', `Composite Sun in ${cs}, Moon in ${SKY.place(cp.pts.Moon).sign}${cp.moonApprox ? ' (approximate)' : ''}, Venus in ${SKY.place(cp.pts.Venus).sign}, Mars in ${SKY.place(cp.pts.Mars).sign}${cp.timeKnown ? `, ${SKY.place(cp.pts.Ascendant).sign} rising` : ''}. The composite Sun is read as the relationship's centre; in ${ELEM[el2]}.`));
+  }
+}
+
+// ---------- birth details form ----------
+let cities = null, citiesP = null;
+const fold = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function loadCities() { if (!citiesP) citiesP = fetch('/vendor/cities.json').then((r) => r.json()).then((d) => { cities = d; cities.k = d.c.map((x) => fold(x[0])); return d; }); return citiesP; }
+function renderBirthForm() {
+  const box = $('#birthPeople'); if (box.contains(document.activeElement)) return;
+  box.textContent = '';
+  for (const w of [me(), them()]) {
+    const b = (settings.births || {})[w] || {}, f = document.createElement('div'); f.className = 'bperson'; f.dataset.w = w;
+    f.innerHTML = `<p class="lhead"></p><div class="two"><div><label>Date of birth</label><input type="date" class="bdate"></div><div><label>Time <small>if known</small></label><input type="time" class="btime"></div></div><label>Place of birth</label><input class="bplace" autocomplete="off" placeholder="Start typing a city"><div class="bres" role="listbox"></div><p class="beatnote bchosen"></p>`;
+    f.querySelector('.lhead').textContent = w === me() ? `${nm(w)} (you)` : nm(w);
+    f.querySelector('.bdate').value = b.date || ''; f.querySelector('.btime').value = b.time || '';
+    f.querySelector('.bplace').value = (b.place && b.place.name) || '';
+    if (b.place) { f.dataset.place = JSON.stringify(b.place); f.querySelector('.bchosen').textContent = `${b.place.lat}°, ${b.place.lon}° · ${b.place.tz}`; }
+    const inp = f.querySelector('.bplace'), res = f.querySelector('.bres');
+    inp.addEventListener('focus', loadCities, { once: true });
+    inp.addEventListener('input', async () => {
+      const q = fold(inp.value.trim()); res.textContent = ''; delete f.dataset.place; f.querySelector('.bchosen').textContent = '';
+      if (q.length < 2) return; await loadCities();
+      const hits = []; for (let i = 0; i < cities.c.length && hits.length < 8; i++) if (cities.k[i].startsWith(q)) hits.push(cities.c[i]);
+      for (const x of hits) {
+        const o = document.createElement('button'); o.type = 'button'; o.className = 'bopt'; o.setAttribute('role', 'option'); o.textContent = `${x[0]} · ${x[1]}`;
+        o.addEventListener('click', () => { const pl = { name: `${x[0]}, ${x[1]}`, lat: x[2], lon: x[3], tz: cities.tz[x[4]] }; f.dataset.place = JSON.stringify(pl); inp.value = pl.name; res.textContent = ''; f.querySelector('.bchosen').textContent = `${pl.lat}°, ${pl.lon}° · ${pl.tz}`; });
+        res.append(o);
+      }
+      if (!hits.length) res.append(Object.assign(document.createElement('p'), { className: 'beatnote', textContent: 'Not listed. Try the nearest larger city: within about 50 km makes less than a degree of difference.' }));
+    });
+    box.append(f);
+  }
+}
+$('#birthForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const births = Object.assign({}, settings.births || {}); let bad = '';
+  for (const f of document.querySelectorAll('#birthPeople .bperson')) {
+    const w = f.dataset.w, date = f.querySelector('.bdate').value, time = f.querySelector('.btime').value, pl = f.dataset.place ? JSON.parse(f.dataset.place) : null;
+    if (!date && !pl) { delete births[w]; continue; }
+    if (!date || !pl) { bad = `Add both a date and a listed place for ${nm(w)}, or leave both empty.`; continue; }
+    births[w] = { date, time, place: pl };
+  }
+  if (bad) { toast(bad); return; }
+  settings = Object.assign({}, settings, { births }); chartKey = ''; document.activeElement.blur(); render(); toast('Saved. Your charts are drawn.');
+  if (couple.local) saveLocal(); else api('POST', { action: 'settings', settings }).catch(() => toast('That didn\'t save. Try again.'));
+});
 
 // ---------- the print: one leaflet develops for each day you both crossed off ----------
 const NS = 'http://www.w3.org/2000/svg';
@@ -633,7 +754,7 @@ function buildSettings(o) {
   if (mdOf(o.bdThem)) dates.push({ md: mdOf(o.bdThem), kind: 'birthday', who: o.themW });
   if (mdOf(o.bdMe)) dates.push({ md: mdOf(o.bdMe), kind: 'birthday', who: o.meW });
   if (mdOf(o.anni)) dates.push({ md: mdOf(o.anni), kind: 'anniversary', who: '' });
-  return { start: o.start, names: { [o.meW]: o.nMe.trim().slice(0, 40), [o.themW]: o.nThem.trim().slice(0, 40) }, dates };
+  return { start: o.start, names: { [o.meW]: o.nMe.trim().slice(0, 40), [o.themW]: o.nThem.trim().slice(0, 40) }, dates, births: (settings && settings.births) || {} };
 }
 function show(id) { for (const s of ['setup', 'invite', 'join', 'app']) $('#' + s).hidden = s !== id; }
 
