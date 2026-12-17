@@ -11,26 +11,37 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
 
 const files = new Map(), keychain = new Map();
 function mocks(o) {
-  const texts = [], strokes = [], fams = {}; let widget = null;
-  const node = () => ({ items: [], addText(t) { texts.push(String(t)); const x = { t, centerAlignText() {} }; this.items.push(x); return x; }, addStack() { const s = node(); this.items.push(s); return s; }, addImage(i) { const x = { i }; this.items.push(x); return x; }, addSpacer() {}, layoutHorizontally() {}, layoutVertically() {}, bottomAlignContent() {}, topAlignContent() {}, setPadding() {} });
+  const texts = [], strokes = [], fills = [], ops = [], fams = {}; let widget = null;
+  const node = () => ({ items: [], addText(t) { texts.push(String(t)); const x = { t, centerAlignText() {} }; this.items.push(x); return x; }, addStack() { const s = node(); this.items.push(s); return s; }, addImage(i) { const x = { i }; this.items.push(x); return x; }, addSpacer() {}, layoutHorizontally() {}, layoutVertically() {}, bottomAlignContent() {}, topAlignContent() {}, centerAlignContent() {}, setPadding() {} });
   class ListWidget { constructor() { Object.assign(this, node()); widget = this; } presentMedium() { return Promise.resolve(); } }
   class Request { constructor(u) { this.url = u; this.headers = {}; }
     async _get() { const r = await fetch(this.url, { headers: this.headers }); this.response = { statusCode: r.status }; return r; }
     async loadJSON() { return (await this._get()).json(); } async loadString() { return (await this._get()).text(); } }
-  class DrawContext { constructor() { this.cur = null; this.col = null; this.w = 0; } addPath(p) { this.cur = p; } setStrokeColor(c) { this.col = c.hex; } setLineWidth(w) { this.w = w; } strokePath() { strokes.push({ col: this.col, w: this.w, pts: this.cur.pts }); } setFillColor() {} fillEllipse() {} getImage() { return { img: true }; } }
-  class Path { addLines(p) { this.pts = p; } }
+  // records what is drawn; PREVIEW=dir also writes each image as an SVG to look at
+  class DrawContext {
+    constructor() { this.cur = null; this.col = null; this.fill = null; this.w = 0; this.ops = []; ops.push(this.ops); }
+    addPath(p) { this.cur = p; } setStrokeColor(c) { this.col = c.hex; this.ca = c.a; } setLineWidth(w) { this.w = w; }
+    strokePath() { strokes.push({ col: this.col, w: this.w, pts: this.cur.pts }); this.ops.push(['stroke', this.cur.d(), this.col, this.ca, this.w]); }
+    fillPath() { this.ops.push(['fillp', this.cur.d(), this.fill, this.fa]); }
+    setFillColor(c) { this.fill = c.hex; this.fa = c.a; } fillRect(r) { this.ops.push(['rect', r, this.fill, this.fa]); }
+    fillEllipse(r) { fills.push({ col: this.fill, a: this.fa, r }); this.ops.push(['ell', r, this.fill, this.fa]); }
+    setFont(f) { this.font = f; } setTextColor(c) { this.tc = c.hex; } drawText(t, pt) { texts.push(String(t)); this.ops.push(['text', t, pt, this.tc, this.font]); }
+    getImage() { return { img: true, size: this.size, ops: this.ops }; }
+  }
+  class Path { constructor() { this.seg = []; } addLines(p) { this.pts = p; this.seg.push('M' + p.map((q) => `${q.x} ${q.y}`).join('L')); } move(q) { this.seg.push(`M${q.x} ${q.y}`); }
+    addCurve(q, c1, c2) { this.seg.push(`C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${q.x} ${q.y}`); } closeSubpath() { this.seg.push('Z'); } d() { return this.seg.join(''); } }
   const g = {
     ListWidget, Request, DrawContext, Path,
-    Size: class { constructor(w, h) { this.w = w; this.h = h; } }, Point: class { constructor(x, y) { this.x = x; this.y = y; } }, Rect: class {},
-    Color: class { constructor(h) { this.hex = h; } }, LinearGradient: class {},
-    Font: Object.assign(class { constructor(n, s) { this.n = n; this.s = s; } }, { boldSystemFont: (s) => ({ s }), mediumSystemFont: (s) => ({ s }), systemFont: (s) => ({ s }) }),
+    Size: class { constructor(w, h) { this.w = w; this.h = h; } }, Point: class { constructor(x, y) { this.x = x; this.y = y; } }, Rect: class { constructor(x, y, w, h) { Object.assign(this, { x, y, w, h }); } },
+    Color: class { constructor(h, a) { this.hex = h; this.a = a == null ? 1 : a; } }, LinearGradient: class {},
+    Font: Object.assign(class { constructor(n, s) { this.n = n; this.s = s; } }, { boldSystemFont: (s) => ({ s }), semiboldSystemFont: (s) => ({ s }), mediumSystemFont: (s) => ({ s }), systemFont: (s) => ({ s }) }),
     FileManager: { local: () => ({ joinPath: (a, b) => a + '/' + b, cacheDirectory: () => '/cache', fileExists: (p) => files.has(p), readString: (p) => files.get(p), writeString: (p, v) => files.set(p, v) }) },
     Keychain: { contains: (k) => keychain.has(k), get: (k) => keychain.get(k), set: (k, v) => keychain.set(k, v) },
     Alert: class { addTextField() {} addAction() {} addCancelAction() {} present() { throw new Error('no alerts in a widget run'); } },
     Script: { setWidget: (w) => { fams.set = w; }, complete() {} },
     args: { widgetParameter: o.param || null }, config: { runsInApp: false, runningInWidget: true, widgetFamily: o.family },
   };
-  return { g, out: () => ({ texts, strokes, widget, set: fams.set }) };
+  return { g, out: () => ({ texts, strokes, fills, ops, widget, set: fams.set }) };
 }
 async function run(o) {
   const { g, out } = mocks(o);
@@ -91,6 +102,40 @@ ok(r.texts.includes('Day 5') && r.texts.some((t) => /Offline/.test(t)), 'server 
 keychain.set('ourdays.link', `${BASE}/#me-a-${'x'.repeat(32)}`); files.clear();
 r = await run({ family: 'medium' });
 ok(r.texts.some((t) => /wasn't found/.test(t)), 'unknown calendar: says so plainly');
+
+// ---------- the cribbage board layout (Parameter: cribbage) ----------
+const toSVG = (img) => { const S = img.size; let h = `<svg xmlns="http://www.w3.org/2000/svg" width="${S.w}" height="${S.h}" viewBox="0 0 ${S.w} ${S.h}">`;
+  for (const o of img.ops) {
+    if (o[0] === 'rect') h += `<rect x="${o[1].x}" y="${o[1].y}" width="${o[1].w}" height="${o[1].h}" fill="${o[2]}" fill-opacity="${o[3]}"/>`;
+    else if (o[0] === 'ell') h += `<ellipse cx="${o[1].x + o[1].w / 2}" cy="${o[1].y + o[1].h / 2}" rx="${o[1].w / 2}" ry="${o[1].h / 2}" fill="${o[2]}" fill-opacity="${o[3]}"/>`;
+    else if (o[0] === 'fillp') h += `<path d="${o[1]}" fill="${o[2]}" fill-opacity="${o[3]}"/>`;
+    else if (o[0] === 'stroke') h += `<path d="${o[1]}" fill="none" stroke="${o[2]}" stroke-opacity="${o[3]}" stroke-width="${o[4]}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    else if (o[0] === 'text') h += `<text x="${o[2].x}" y="${o[2].y + o[4].s}" fill="${o[3]}" font-size="${o[4].s}" font-family="system-ui" font-weight="700">${o[1]}</text>`;
+  }
+  return h + '</svg>'; };
+const preview = (r, name) => { if (!process.env.PREVIEW) return; const im = r.ops.find((x) => x.length > 100); if (!im) return; fs.writeFileSync(path.join(process.env.PREVIEW, name + '.svg'), toSVG({ size: { w: Math.sqrt(im.find((o) => o[0] === 'rect')[1].w ** 2), h: im.find((o) => o[0] === 'rect')[1].h }, ops: im })); };
+{
+  const ada = `${BASE}/#me-a-${code}`;
+  keychain.set('ourdays.link', ada); files.clear();
+  const g = await (await fetch(`${BASE}/api/couple`, { headers: { 'x-couple': code, 'x-part': 'game', 'x-who': 'a' } })).json();
+  r = await run({ family: 'medium', param: 'cribbage' });
+  preview(r, 'board-medium-ada');
+  ok(r.widget.url === `${BASE}/#play`, 'board: tapping opens straight onto the Play face');
+  ok(r.texts.includes('Cribbage') && r.texts.includes(`You ${g.game.pegs.a[0]} · Ben ${g.game.pegs.b[0]}`), 'board: the score, as the table has it');
+  ok(r.texts.includes('Your move: two cards for the crib.'), "board on Ada's phone: her discard is still to make, and it says so");
+  const front = (hex) => r.fills.filter((f) => f.col === hex && f.a === 1 && f.r.w > 10);
+  ok(front('#A9C3EA').length === 1 && front('#F2DE9E').length === 1, 'board: one front peg each, in your colour and theirs');
+  ok(r.texts.includes('You') && r.texts.includes('Ben'), 'board: each lane is labelled');
+  keychain.set('ourdays.link', `${BASE}/#me-b-${code}`);
+  r = await run({ family: 'small', param: 'cribbage' });
+  preview(r, 'board-small-ben');
+  ok(r.texts.includes('Waiting for Ada to choose for the crib.'), "board on Ben's phone: he has discarded, so he waits for Ada");
+  r = await run({ family: 'accessoryInline', param: 'cribbage' });
+  ok(r.texts.some((t) => /^Cribbage · Waiting for Ada/.test(t)), 'board on the Lock Screen: one line, whose move');
+  r = await run({ family: 'large', param: `cribbage ${ada}` });
+  preview(r, 'board-large-ada');
+  ok(r.texts.includes('Your move: two cards for the crib.'), 'a link in the parameter beside "cribbage" still picks the phone');
+}
 
 server.close();
 console.log(fails ? `${fails} failed` : 'all passed');

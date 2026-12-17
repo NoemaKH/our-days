@@ -46,6 +46,11 @@ const checks = [
   [R.ovCards === 7 && /move|won|Cribbage/.test(R.ovPlay || ''), 'the overview shows seven faces with the game summarised'],
   [!(R.small || []).length, 'every game button is at least 44 px tall' + ((R.small || []).length ? ': ' + R.small.join(', ') : '')],
   [!process.env.AXE || (R.axePeg === '' && R.axeShow === ''), 'axe: no accessibility violations mid-play or at the show' + (process.env.AXE ? ' (' + R.axePeg + ' / ' + R.axeShow + ')' : ' (not run: set AXE)')],
+  [/(Your deal next|Ben deals next)\./.test(R.showStatus || '') && (R.nextDealer === 'a' ? /^Your deal/.test(R.nextBtn || '') && /Your deal next/.test(R.showStatus) : /Ben deals next/.test(R.showStatus)), 'at the show, the next dealer is named, and asked on their phone'],
+  [!R.since || /^Since you last looked.*Ben (played|says)/.test(R.since), "since you last looked: Ben's moves are listed above the table" + (R.since ? '' : ' (not reached this run)')],
+  [/^skipped/.test(R.away || '') || (/While you were away, hand 2 was counted: /.test(R.away || '') && R.awayParts === 3 && R.awayGone), 'away while Ben dealt on: the count of the hand you missed waits for you, once'],
+  [/Ben set game 2 aside at \d+ to \d+/.test(R.aside || '') && /Game 2: set aside by Ben/.test(R.asideCard || ''), 'a game Ben sets aside is told to Ada and noted in the scorecard'],
+  [!R.fold || !process.env.FRAMEH || R.fold.hand <= R.fold.view - R.fold.bar, 'on a phone-height screen, your hand is above the bar without scrolling' + (R.fold ? ` (hand ends ${R.fold.hand}, view ${R.fold.view} less bar ${R.fold.bar}; play button ${R.fold.go}; ${R.fold.parts})` : '')],
   [!R.pageWide, 'no sideways scroll'], [!R.error, 'no script error' + (R.error ? ': ' + R.error : '')],
 ];
 let f = 0; for (const [ok, label] of checks) { console.log((ok ? 'PASS ' : 'FAIL ') + label); if (!ok) f++; }

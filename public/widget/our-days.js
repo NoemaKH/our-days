@@ -10,6 +10,9 @@
 //      Long-press the new widget, tap Edit Widget, and set Script to "Our days".
 // Run the script again in Scriptable any time to preview it or change the link.
 //
+// The cribbage board: in Edit Widget, type cribbage in Parameter. That widget then shows the
+// board with both pegs where they stand and whose move it is, and opens straight onto the game.
+//
 // It reads the same calendar the app does, with the link's private code, and changes nothing.
 // iPhone decides when widgets refresh; it asks for a fresh look about every 15 minutes.
 
@@ -46,13 +49,42 @@ function summarize(state, content, link, now) {
   else if (theirs) status = `${other} drew a half. Yours makes the X.`;
   else status = 'Draw your half today.';
   const game = state.game && state.game.needs && state.game.phase !== 'done' ? state.game : null;
-  if (game && game.needs[me]) status += ' Your move in cribbage.';
+  if (game && game.needs[me]) status += game.phase === 'show' ? ' Your deal in cribbage.' : ' Your move in cribbage.';
   const day = n >= 1 && n <= 99 && content && content.days ? content.days[n - 1] : null;
   return {
     n, status, mine, theirs, inJourney: n >= 1 && n <= 99,
     quote: day ? day.q.t : '', author: day ? day.q.a : '',
     prompt: day ? String(day.p.text).replace(/\{them\}/g, other) : '',
   };
+}
+// the cribbage board's state, in words, for this phone
+function gameView(state, me) {
+  const them = me === 'a' ? 'b' : 'a', names = (state.settings && state.settings.names) || {}, other = names[them] || 'your person';
+  const g = state.game;
+  if (!g || !g.pegs) return { has: false, other, line: 'No game on the table yet.', sub: 'Tap to deal you both in.', pegs: { me: [0, 0], them: [0, 0] }, turn: false };
+  const back = g.back || { a: 0, b: 0 }, pegs = { me: [g.pegs[me], back[me] || 0], them: [g.pegs[them], back[them] || 0] };
+  const mine = !!(g.needs && g.needs[me]);
+  let line;
+  if (g.phase === 'done') line = g.winner === me ? `You won game ${g.n || ''}!`.replace(' !', '!') : `${other} won game ${g.n || ''}.`.replace(' .', '.');
+  else if (g.phase === 'show') line = mine ? 'The hand is counted. Your deal.' : `The hand is counted. ${other} deals next.`;
+  else if (g.phase === 'discard') line = mine ? 'Your move: two cards for the crib.' : `Waiting for ${other} to choose for the crib.`;
+  else line = mine ? 'Your move.' : `${other}'s move.`;
+  return { has: true, other, line, sub: `You ${pegs.me[0]} · ${other} ${pegs.them[0]}`, pegs, turn: mine && g.phase !== 'done', done: g.phase === 'done' };
+}
+// the board's two spiral arms, as the app draws them (crib-art.js boardGeometry), in a 360 box
+function boardGeo() {
+  const C = 180, R0 = 164, RMIN = 38, b = 5.75, TH = (R0 - RMIN) / b;
+  const arm = (phase) => {
+    const pts = [], len = [0];
+    for (let t = 0; t <= TH + 1e-9; t += 0.04) { const r = R0 - b * t, a = t + phase; pts.push([C + r * Math.cos(a), C + r * Math.sin(a)]); }
+    for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const at = (d) => { let lo = 0, hi = len.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (len[m] < d) lo = m; else hi = m; } const f = (d - len[lo]) / ((len[hi] - len[lo]) || 1); return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * f, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * f]; };
+    const total = len[len.length - 1], unit = (total - 8) / (120 + 23 * 0.55);
+    const dist = (k) => (k <= 0 ? 0 : 8 + (k - 1) * unit + Math.floor((k - 1) / 5) * 0.55 * unit);
+    const hole = (k) => (k >= 121 ? [C, C] : at(dist(Math.max(0, Math.min(120, k)))));
+    return { pts, hole };
+  };
+  return { C, a: arm(0), b: arm(Math.PI) };
 }
 function parseDays(js) {
   const i = js.indexOf('window.OUR_DAYS='), j = js.lastIndexOf(';');
@@ -108,6 +140,75 @@ function xImage(sum, size) {
   return c.getImage();
 }
 
+const BOARD = { night: '#0B1630', indigo: '#1B2D55', prussian: '#14386B', foam: '#E9F0F2', gold: '#E2C27A' };
+function boardImage(view, me, size, labels) {
+  const c = new DrawContext(); c.size = new Size(size, size); c.opaque = false; c.respectScreenScale = true;
+  const k = size / 360, G = boardGeo(), them = me === 'a' ? 'b' : 'a';
+  const col = (hex, a) => new Color(hex, a == null ? 1 : a);
+  const disc = (x, y, r, fill) => { c.setFillColor(fill); c.fillEllipse(new Rect((x - r) * k, (y - r) * k, 2 * r * k, 2 * r * k)); };
+  c.setFillColor(col(BOARD.night)); c.fillRect(new Rect(0, 0, size, size));
+  for (let r = 170; r > 0; r -= 17) disc(180, 180, r, col('#3D5D8A', 0.05));
+  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 50; i++) { const x = rnd() * 360, y = rnd() * 220, r = rnd() < 0.85 ? 0.7 : 1.4; disc(x, y, r, col(rnd() < 0.3 ? BOARD.gold : BOARD.foam, 0.5 + rnd() * 0.5)); }
+  // woodblock waves in the lower half
+  for (let row = 0; row < 9; row++) for (let i = -1; i < 14; i++) {
+    const cx = i * 28 + (row % 2) * 14, cy = 222 + row * 16, p = new Path();
+    p.move(new Point((cx - 14) * k, cy * k)); p.addCurve(new Point((cx + 14) * k, cy * k), new Point((cx - 14) * k, (cy - 18.7) * k), new Point((cx + 14) * k, (cy - 18.7) * k)); p.closeSubpath();
+    c.addPath(p); c.setFillColor(col(row % 3 === 0 ? BOARD.indigo : BOARD.prussian, Math.min(1, 0.35 + row * 0.09))); c.fillPath();
+    const q = new Path(); q.move(new Point((cx - 8) * k, cy * k)); q.addCurve(new Point((cx + 8) * k, cy * k), new Point((cx - 8) * k, (cy - 10.7) * k), new Point((cx + 8) * k, (cy - 10.7) * k));
+    c.addPath(q); c.setStrokeColor(col(BOARD.foam, 0.12 + row * 0.03)); c.setLineWidth(Math.max(0.6, 0.9 * k)); c.strokePath();
+  }
+  const lane = { [me]: COL.mine, [them]: COL.theirs };
+  for (const w of ['a', 'b']) {
+    const p = new Path(); p.addLines(G[w].pts.map(([x, y]) => new Point(x * k, y * k)));
+    c.addPath(p); c.setStrokeColor(col(lane[w], 0.3)); c.setLineWidth(15 * k); c.strokePath();
+  }
+  disc(180, 180, 40, col(BOARD.gold, 0.12)); disc(180, 180, 26, col(BOARD.gold, 0.18)); disc(180, 180, 15, col(BOARD.gold));
+  for (const w of ['a', 'b']) for (let h = 0; h <= 120; h++) { const [x, y] = G[w].hole(h); disc(x, y, h % 5 === 0 && h ? 2.8 : 2.2, col(lane[w], 0.55)); disc(x, y, h % 5 === 0 && h ? 1.9 : 1.4, col(BOARD.night)); }
+  // the pegs: back pegs paler, front pegs larger with a highlight
+  for (const [w, pg] of [[them, view.pegs.them], [me, view.pegs.me]]) {
+    const [bx, by] = G[w].hole(pg[1]), [fx, fy] = G[w].hole(pg[0]);
+    disc(bx, by, 6.4, col(BOARD.night)); disc(bx, by, 5.2, col(lane[w], 0.8));
+    disc(fx, fy, 15, col('#FFFFFF', 0.18)); disc(fx, fy, 9, col(BOARD.night)); disc(fx, fy, 7.6, col(lane[w])); disc(fx - 2.2, fy - 2.2, 2.4, col('#FFFFFF', 0.85));
+  }
+  if (labels && size >= 200) {
+    c.setFont(Font.boldSystemFont(Math.max(9, 12 * k))); c.setTextColor(col(lane[me]));
+    c.drawText(labels[me], new Point((me === 'a' ? 318 : 6) * k, (me === 'a' ? 150 : 190) * k));
+    c.setTextColor(col(lane[them])); c.drawText(labels[them], new Point((them === 'a' ? 318 : 6) * k, (them === 'a' ? 150 : 190) * k));
+  }
+  return c.getImage();
+}
+function buildBoard(family, data) {
+  const w = new ListWidget(); w.url = `${SITE}/#play`; w.refreshAfterDate = new Date(Date.now() + 15 * 60e3);
+  const accessory = family && family.startsWith('accessory');
+  if (!accessory) { const g = new LinearGradient(); g.colors = [new Color(COL.bg1), new Color(COL.bg2)]; g.locations = [0, 1]; w.backgroundGradient = g; w.setPadding(12, 12, 12, 12); }
+  if (data.error) { text(w, 'Cribbage', Font.boldSystemFont(15), COL.theirs); w.addSpacer(6); text(w, data.error, Font.systemFont(12), COL.ink, 4); return w; }
+  const me = data.link.who, v = gameView(data.state, me), labels = { [me]: 'You', [me === 'a' ? 'b' : 'a']: v.other.slice(0, 10) };
+  const turnCol = v.turn ? COL.mine : COL.ink;
+  if (family === 'accessoryInline') { w.addText(v.has ? `Cribbage · ${v.turn ? 'your move' : v.line.replace(/\.$/, '')} · ${v.pegs.me[0]}–${v.pegs.them[0]}` : 'Cribbage · no game yet'); return w; }
+  if (family === 'accessoryCircular') { w.addSpacer(); const t = w.addText(v.has ? String(v.pegs.me[0]) : '♠'); t.font = Font.boldSystemFont(20); t.centerAlignText(); w.addSpacer(); return w; }
+  if (family === 'accessoryRectangular') { const a = w.addText(v.has ? v.sub : 'Cribbage'); a.font = Font.boldSystemFont(14); const b = w.addText(v.line); b.font = Font.systemFont(12); b.lineLimit = 2; return w; }
+  if (family === 'small') {
+    const r = w.addStack(); r.addSpacer(); const im = r.addImage(boardImage(v, me, 300)); im.imageSize = new Size(96, 96); im.cornerRadius = 12; r.addSpacer();
+    w.addSpacer(4); text(w, v.line, Font.semiboldSystemFont ? Font.semiboldSystemFont(12) : Font.boldSystemFont(12), turnCol, 2);
+    text(w, v.sub, Font.mediumSystemFont(10), COL.mute, 1);
+  } else if (family === 'large') {
+    text(w, 'Cribbage', Font.boldSystemFont(17), COL.theirs); w.addSpacer(8);
+    const r = w.addStack(); r.addSpacer(); const im = r.addImage(boardImage(v, me, 600, labels)); im.imageSize = new Size(250, 250); im.cornerRadius = 22; r.addSpacer();
+    w.addSpacer(10); text(w, v.line, Font.boldSystemFont(17), turnCol, 2); text(w, v.sub, Font.mediumSystemFont(13), COL.mute, 1);
+  } else {
+    const row = w.addStack(); row.layoutHorizontally(); row.centerAlignContent();
+    const im = row.addImage(boardImage(v, me, 400, labels)); im.imageSize = new Size(132, 132); im.cornerRadius = 16;
+    row.addSpacer(12);
+    const right = row.addStack(); right.layoutVertically();
+    text(right, 'Cribbage', Font.boldSystemFont(15), COL.theirs); right.addSpacer(6);
+    text(right, v.sub, Font.boldSystemFont(16), COL.ink, 1); right.addSpacer(6);
+    text(right, v.line, Font.mediumSystemFont(13), turnCol, 3);
+  }
+  if (data.offline) { w.addSpacer(4); text(w, 'Offline: showing the last look.', Font.systemFont(9), COL.mute, 1); }
+  return w;
+}
+
 function text(stack, t, font, color, lines) { const x = stack.addText(t); x.font = font; x.textColor = new Color(color); if (lines) x.lineLimit = lines; x.minimumScaleFactor = 0.75; return x; }
 function dayHead(stack, sum, big) {
   const h = stack.addStack(); h.layoutHorizontally(); h.bottomAlignContent();
@@ -146,17 +247,19 @@ function build(family, data) {
 
 async function main() {
   let linkText = Keychain.contains(KEY) ? Keychain.get(KEY) : '';
-  if (args.widgetParameter && parseLink(args.widgetParameter)) linkText = args.widgetParameter;
+  const param = String(args.widgetParameter || '');
+  if (parseLink(param)) linkText = param;
+  let board = /crib|board|play/i.test(param.replace(/#me-.*$/, ''));
   if (config.runsInApp) {
     if (!parseLink(linkText)) linkText = await askLink('');
     else {
-      const a = new Alert(); a.title = 'Our days'; a.addAction('Preview the widget'); a.addAction('Change the link'); a.addCancelAction('Done');
-      const i = await a.present(); if (i === -1) return Script.complete(); if (i === 1) linkText = (await askLink(linkText)) || linkText;
+      const a = new Alert(); a.title = 'Our days'; a.addAction('Preview the widget'); a.addAction('Preview the cribbage board'); a.addAction('Change the link'); a.addCancelAction('Done');
+      const i = await a.present(); if (i === -1) return Script.complete(); if (i === 1) board = true; if (i === 2) linkText = (await askLink(linkText)) || linkText;
     }
   }
   const link = parseLink(linkText);
   const data = link ? Object.assign(await load(link), { link }) : { error: 'Open Scriptable and run Our days once to paste your link.' };
-  const w = build(config.widgetFamily || 'medium', data);
+  const w = (board ? buildBoard : build)(config.widgetFamily || 'medium', data);
   if (config.runningInWidget) Script.setWidget(w); else await w.presentMedium();
   Script.complete();
 }

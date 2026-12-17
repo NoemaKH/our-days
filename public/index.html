@@ -135,7 +135,14 @@ body.hasbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 .cbs{display:flex;align-items:center;gap:6px;font-weight:600}.cbs b{font:700 26px/1 Inter,system-ui,sans-serif;letter-spacing:-.02em}
 .cbs i{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1.5px #0B1630}.cbs.mine i{background:#A9C3EA}.cbs.theirs i{background:#F2DE9E}
 .cbto{font-size:12px;color:var(--mute);text-align:center}
-.cbboard{position:relative;margin:0 -8px}.cbboard .board{display:block;width:100%;height:auto;border-radius:26px;box-shadow:0 10px 30px rgba(11,22,48,.35)}
+.cbboard{position:relative;margin:0 -8px;transition:width .3s,margin .3s}
+.cbside{display:none}
+.cbcard.playing{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);column-gap:10px}
+.cbcard.playing>*{grid-column:1/-1}
+.cbcard.playing>.cbboard{grid-column:1;margin:0;align-self:center}.cbcard.playing>.cbboard .board{border-radius:20px}
+.cbcard.playing>.cbside{grid-column:2;display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:10px 6px;border-radius:18px;background:linear-gradient(180deg,#14386B,#0B1630);color:#F5F1E6;text-align:center}
+.cbpair{display:flex;justify-content:center;gap:6px}.cbside .cbimg.sm{width:40px}.cbside .cbempty{width:40px;height:56px}
+.cbside .cbopp{margin:0;color:#F5F1E6;opacity:.9;flex-wrap:wrap;row-gap:2px}.cbside .cbopp .cbimg{margin-right:-14px}.cbside .cbopp span:last-child{margin-left:18px}.cbboard .board{display:block;width:100%;height:auto;border-radius:26px;box-shadow:0 10px 30px rgba(11,22,48,.35)}
 .cbboard .halo{animation:halo 2.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 @keyframes halo{50%{opacity:.45;transform:scale(1.25)}}
 .cbpop{font:800 15px Inter,system-ui,sans-serif;paint-order:stroke;stroke:#0B1630;stroke-width:3px;animation:pop 1.6s ease-out forwards}.cbpop.mine{fill:#A9C3EA}.cbpop.theirs{fill:#F2DE9E}
@@ -154,7 +161,7 @@ body.hasbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 .cbimg{display:inline-block;line-height:0}.pcard{border-radius:7px;display:block}.cbimg .pcard{width:100%;height:auto;display:block}
 .cbimg.xs{width:26px}.cbimg.sm{width:46px}
 .cbopp{display:flex;align-items:center;justify-content:center;gap:0;margin:8px 0 0;font-size:12px;color:var(--mute)}.cbopp .cbimg{margin-right:-12px}.cbopp span:last-child{margin-left:20px}
-.cbtable{display:grid;grid-template-columns:58px 1fr 58px;gap:8px;align-items:start;margin:12px 0 4px;padding:10px;border-radius:16px;background:linear-gradient(180deg,#14386B,#0B1630);color:#F5F1E6}
+.cbtable{margin:10px 0 2px;padding:8px 10px;border-radius:16px;background:linear-gradient(180deg,#14386B,#0B1630);color:#F5F1E6}
 .cblabel{display:block;font-size:11px;font-weight:600;opacity:.8;margin:0 0 4px;text-align:center}
 .cbdeck,.cbcrib{text-align:center}.cbn{display:block;font-size:11px;opacity:.8;margin-top:3px}
 .cbempty{display:inline-block;width:46px;height:64px;border:1px dashed #F5F1E655;border-radius:7px}
@@ -174,7 +181,7 @@ body.hasbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 .cbactions{display:flex;justify-content:center;margin:14px 0 4px}
 .cbactions .primary{min-height:50px;padding:0 22px;border:0;border-radius:14px;background:var(--leaf);color:var(--onleaf);font-weight:700;font-size:16px}
 .cbactions .primary:disabled{opacity:.45}
-.cbactions.two{flex-direction:column;align-items:center;gap:8px}.cbactions .soft{min-height:48px;padding:0 18px;border:1.5px solid var(--soft);border-radius:14px;background:none;color:var(--ink);font-weight:600}
+.cbactions.cbstack{flex-direction:column;align-items:center;gap:8px}.cbactions .soft{min-height:48px;padding:0 18px;border:1.5px solid var(--soft);border-radius:14px;background:none;color:var(--ink);font-weight:600}
 .cbwin{margin:14px 0 0;text-align:center;font:600 40px/1.05 "Cormorant Garamond",Georgia,serif;animation:say .6s ease-out both}.cbwin.mine{color:var(--print)}.cbwin.theirs{color:var(--gold)}
 .cbgg{text-align:center;color:var(--mute);font-size:14px;margin:0 0 6px}
 .cbshow{margin-top:8px}
@@ -183,9 +190,14 @@ body.hasbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 .cbrow{display:flex;align-items:center;gap:4px}.cbplus{color:var(--mute);margin:0 2px}
 .cbrow .cbimg{transition:transform .2s}.cbrow .cbimg.lit{transform:translateY(-6px)}.cbrow .cbimg.lit .pcard{box-shadow:0 0 0 2.5px var(--gold)}
 .cbimg.starter .pcard{box-shadow:0 0 0 2px #E2C27A}
-.cbrec{margin:8px 0 0;padding-left:20px}.cbitem{animation:say .4s ease-out both}.cbitem .link{display:inline;margin:0;padding:6px 0;min-height:0;font-weight:600;color:var(--ink);text-decoration:none;text-align:left}
+.cbrec{margin:8px 0 0;padding-left:20px}.cbitem{animation:say .4s ease-out both}.cbitem .link{display:inline-flex;align-items:center;margin:0;padding:4px 0;min-height:44px;font-weight:600;color:var(--ink);text-decoration:none;text-align:left}
 .cbitem.on .link{color:var(--leaf);text-decoration:underline}
 @keyframes say{from{opacity:0;transform:translateX(-6px)}}
+.cbaway{margin:12px 0 4px;padding:12px;border-radius:14px;background:var(--bg);border:1.5px solid var(--gold)}.cbaway h2{margin:0 0 4px;font:600 20px/1.2 "Cormorant Garamond",Georgia,serif}.cbaway p{margin:4px 0}.cbaway .cbwin{font-size:30px;margin:4px 0}.cbaway summary{min-height:44px;display:flex;align-items:center;font-weight:600;font-size:14px;cursor:pointer}.cbaway .soft{display:block;margin:10px auto 0;min-height:44px;padding:0 18px;border:1.5px solid var(--soft);border-radius:14px;background:none;color:var(--ink);font-weight:600}
+.cbsince{margin:6px 0 4px;padding:8px 12px;border-radius:12px;background:var(--bg);font-size:14px}.cbsince b{font-size:12px;color:var(--mute)}.cbsince ul{margin:2px 0 0;padding-left:18px}
+.cbmoment{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:86%;padding:10px 16px;border-radius:16px;background:rgba(11,22,48,.86);color:#F2DE9E;font:600 22px/1.15 "Cormorant Garamond",Georgia,serif;text-align:center;box-shadow:0 0 0 1.5px #E2C27A,0 8px 30px rgba(0,0,0,.4);animation:moment 3s ease-out forwards;pointer-events:none}
+.cbmoment.big{font-size:28px;animation-duration:4.2s}
+@keyframes moment{0%{opacity:0;transform:translate(-50%,-40%) scale(.9)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0}}
 .cbnote{font-size:13px;color:var(--mute);margin:6px 0 0}
 .cblog{margin-top:12px;padding:10px 12px;background:var(--bg)}.cblog ol{margin:8px 0 0;padding-left:20px;font-size:14px}.cblog li{margin:3px 0}
 .cbwins{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.cbwins>div{padding:10px;border-radius:12px;background:var(--bg);text-align:center}.cbwins b{display:block;font:700 30px/1.1 Inter,system-ui,sans-serif}.cbwins span{font-size:13px;color:var(--mute)}
@@ -194,7 +206,7 @@ body.hasbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 .cbtab{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}.cbtab caption{text-align:left;color:var(--mute);margin-bottom:4px}.cbtab th,.cbtab td{padding:5px 4px;border-bottom:1px solid var(--soft);text-align:left}
 .cbgames{margin:10px 0 0;padding-left:22px;font-size:14px}
 .cbrules{padding-left:20px;margin:10px 0 0}.cbrules li{margin:0 0 8px}
-@media(prefers-reduced-motion:reduce){.cbboard .halo,.cbpop,.cbripple,.cbpile.fresh,.cbitem,.cbpres.here::before{animation:none}.cbc{transition:none}}
+@media(prefers-reduced-motion:reduce){.cbboard .halo,.cbpop,.cbripple,.cbpile.fresh,.cbitem,.cbpres.here::before,.cbwin,.cbboard.won .board,.cbmoment{animation:none}.cbc,.cbboard{transition:none}}
 
 
 .tabs{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;margin:10px -20px 4px;padding:2px 20px 6px;-webkit-overflow-scrolling:touch}.tabs::-webkit-scrollbar{display:none}.tabs .tab{flex:none;scroll-snap-align:start}.tabsep{flex:none;width:1px;align-self:stretch;margin:6px 2px;background:var(--soft)}
@@ -500,6 +512,7 @@ body.hasbar #toast{bottom:calc(82px + env(safe-area-inset-bottom))}
           <div class="cbtop"><p class="eyebrow">Cribbage, together or apart</p><button class="cbsound" id="cbSound" aria-pressed="true">Sound on</button></div>
           <div class="cbscore" id="cbScore"></div>
           <div class="cbboard" id="cbBoard"></div>
+          <div class="cbside" id="cbSide"></div>
           <p class="cbpres" id="cbPres" aria-live="polite"></p>
           <div class="cbmain" id="cbMain"><p class="cbstatus">Setting out the board…</p></div>
         </section>

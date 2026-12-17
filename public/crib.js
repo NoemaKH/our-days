@@ -71,6 +71,7 @@ export function newGame(rng, opts = {}) {
     n: (opts.n || 0) + 1, hand: 0, phase: 'discard', winner: null, at: Date.now(), started: Date.now(),
     pegs: { a: [0, 0], b: [0, 0] }, // [front, back]: the back peg is where the front one was before the last score
     cutFor: null, dealer: opts.dealer || null, tally: [], events: [], record: opts.record || [], best: opts.best || { a: 0, b: 0 },
+    prev: null, last: opts.last || null, // the hand before this one, and the game before this one, for whoever was away
   };
   if (!g.dealer) {
     // cut for deal: the lower card deals; equal ranks cut again
@@ -82,6 +83,8 @@ export function newGame(rng, opts = {}) {
 }
 
 function deal(g, rng) {
+  // keep the hand just counted, so a phone that wasn't looking can still see it
+  if (g.show) g.prev = { hand: g.hand, dealer: g.dealer, starter: g.starter, show: g.show, events: g.events, pegs: JSON.parse(JSON.stringify(g.pegs)) };
   const d = shuffle(rng), pone = other(g.dealer);
   g.hand += 1; g.phase = 'discard';
   g.hands = { a: [], b: [] };
@@ -117,6 +120,8 @@ export function needs(g) {
   if (!g) return { a: false, b: false };
   if (g.phase === 'discard') return { a: g.disc.a.length === 0, b: g.disc.b.length === 0 };
   if (g.phase === 'peg') return { a: g.peg.turn === 'a', b: g.peg.turn === 'b' };
+  if (g.phase === 'show') { const d = other(g.dealer); return { a: d === 'a', b: d === 'b' }; } // the next dealer deals
+  if (g.phase === 'done') return { a: true, b: true }; // either may start the next game
   return { a: false, b: false };
 }
 
@@ -172,7 +177,7 @@ export function apply(g0, who, move, rng) {
 }
 
 function resetCount(g, lastWho) {
-  g.peg.count = 0; g.peg.seq = []; g.peg.goes += 1; g.peg.turn = other(lastWho);
+  g.peg.count = 0; g.peg.seq = []; g.peg.goes += 1; g.peg.turn = other(lastWho); g.peg.said = null;
 }
 
 // Move the hand on through everything that isn't a choice: a "go", the last card, the show.
@@ -185,11 +190,12 @@ function advance(g) {
     }
     if (canPlay(g, p)) return;
     if (canPlay(g, q)) {
-      if (g.hands[p].length) g.events.push({ who: p, kind: 'go', count: g.peg.count, at: Date.now() });
-      g.peg.turn = q; return;
+      if (g.hands[p].length && g.peg.said !== p) g.events.push({ who: p, kind: 'go', count: g.peg.count, at: Date.now() });
+      g.peg.said = p; g.peg.turn = q; return;
     }
     // neither can play: one for the go to whoever played last, and the count starts again
-    if (g.hands[p].length && g.peg.last !== p) g.events.push({ who: p, kind: 'go', count: g.peg.count, at: Date.now() });
+    // a player says go once per count, however many cards the other plays after it
+    if (g.hands[p].length && g.peg.last !== p && g.peg.said !== p) g.events.push({ who: p, kind: 'go', count: g.peg.count, at: Date.now() });
     const last = g.peg.last;
     if (g.hands.a.length || g.hands.b.length) {
       if (score(g, last, 1, 'one for the go', 'go')) return;
@@ -233,6 +239,15 @@ export function view(g, who) {
 }
 
 // A new game after one ends: the record and best hands carry on, and whoever lost deals first.
-export function rematch(g, rng) {
-  return newGame(rng, { n: g ? g.n : 0, record: g ? g.record : [], best: g ? g.best : undefined, dealer: g && g.winner ? other(g.winner) : null });
+// A game set aside with "Start a new game" is written into the record, marked as such, and the
+// other phone is told who set it aside. The record and best hands carry on; whoever lost deals first.
+export function rematch(g, rng, opts = {}) {
+  if (!g) return newGame(rng, {});
+  const pegs = { a: g.pegs.a[0], b: g.pegs.b[0] };
+  let record = g.record || [], last;
+  if (g.phase !== 'done' && opts.setAside) {
+    record = [...record, { n: g.n, setAside: true, by: opts.setAside, a: pegs.a, b: pegs.b, hands: g.hand, at: Date.now() }].slice(-200);
+    last = { n: g.n, setAside: true, by: opts.setAside, pegs, at: Date.now() };
+  } else last = { n: g.n, winner: g.winner, pegs, show: g.show, starter: g.starter, hand: g.hand, dealer: g.dealer, at: Date.now() };
+  return newGame(rng, { n: g.n, record, best: g.best, dealer: g.winner ? other(g.winner) : null, last });
 }

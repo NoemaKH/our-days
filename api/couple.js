@@ -9,7 +9,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/, MD = /^\d{2}-\d{2}$/, PATH = /^(\d{1,3},\d{1,
 const rng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
 const W = (w) => (w === 'a' || w === 'b' ? w : '');
 // a short summary of the game for the main state (the widget and the face bar's dot use it)
-const brief = (g) => (g ? { v: g.v, phase: g.state.phase, needs: CRIB.needs(g.state), pegs: { a: g.state.pegs.a[0], b: g.state.pegs.b[0] }, winner: g.state.winner, at: g.state.at } : null);
+const brief = (g) => (g ? { v: g.v, phase: g.state.phase, needs: CRIB.needs(g.state), pegs: { a: g.state.pegs.a[0], b: g.state.pegs.b[0] }, back: { a: g.state.pegs.a[1], b: g.state.pegs.b[1] }, dealer: g.state.dealer, n: g.state.n, winner: g.state.winner, at: g.state.at } : null);
 const gameOut = (g, who, extra = {}) => ({ game: g ? CRIB.view(g.state, who) : null, v: g ? g.v : 0, seen: g ? g.seen : { a: 0, b: 0 }, now: Date.now(), ...extra });
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
@@ -139,7 +139,7 @@ export default async function handler(req, res) {
         if (m.type === 'new') {
           // a fresh game when there is none or the last one is over; starting over mid-game needs m.over
           if (g && g.state.phase !== 'done' && !m.over) return res.status(409).json(gameOut(g, who, { error: 'game in progress' }));
-          next = CRIB.rematch(g && g.state.phase === 'done' ? g.state : g ? { ...g.state, winner: null } : null, rng);
+          next = CRIB.rematch(g ? g.state : null, rng, g && g.state.phase !== 'done' ? { setAside: who } : {});
         } else {
           if (!g) return res.status(400).json(gameOut(g, who, { error: 'No game yet.' }));
           next = CRIB.apply(g.state, who, m, rng);

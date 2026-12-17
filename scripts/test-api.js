@@ -80,7 +80,8 @@ ok(!s.settings.births.a, 'a bad time zone is refused');
   g = await gm(turn, { type: 'play', card }, t.v); ok(g.status === 200 && g.game.peg.played[0].card === card, 'a card played is on the table for both');
   r = await call('GET', null, code); s = await r.json(); ok(s.game && s.game.needs[nt] === true && s.game.needs[turn] === false && s.game.v === g.v, 'the main state says whose move it is');
   const seen = await gget('b'); ok(seen.seen.b > Date.now() - 60000, 'opening the game marks you as here');
-  g = await gm('a', { type: 'new', over: true }, g.v); ok(g.status === 200 && g.game.n === 2 && g.game.record.length === 0, 'starting over mid-game deals a new game and records nothing');
+  g = await gm('a', { type: 'new', over: true }, g.v); ok(g.status === 200 && g.game.n === 2 && g.game.record.length === 1 && g.game.record[0].setAside && g.game.record[0].by === 'a', 'starting over mid-game deals a new game and notes the old one as set aside, by whom');
+  { const b = await gget('b'); ok(b.game.last && b.game.last.setAside && b.game.last.by === 'a' && b.game.last.n === 1, "the other phone is told who set the game aside"); }
   ok((await gm('c', { type: 'new' }, g.v)).status === 400, 'a bad player is refused');
 }
 server.close(); console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

@@ -44,7 +44,11 @@ for (let n = 0; n < 1500; n++) {
       { const plays = g.events.filter((e) => e.kind === 'play'), last = plays[plays.length - 1], lc = g.events.filter((e) => e.why === 'one for the last card').length;
         if (plays.length !== 8) bad.push('a hand did not play all eight cards');
         if (last.count === 31 ? lc !== 0 : lc !== 1) bad.push(`last card: count ${last.count}, ${lc} last-card points`); }
-      g = C.apply(g, 'a', { type: 'next', hand: g.hand }, rng);
+      { const said = new Set(); for (const e of g.events) { if ((e.kind === 'go' && e.pts) || e.why === 'thirty-one') said.clear(); else if (e.kind === 'go') { if (said.has(e.who)) bad.push('a go said twice in one count'); said.add(e.who); } } }
+      { const nd = C.needs(g), d = C.other(g.dealer); if (!nd[d] || nd[g.dealer]) bad.push('at the show, the next dealer is not the one asked to move'); }
+      const shown = JSON.stringify(g.show), h0 = g.hand;
+      g = C.apply(g, rng() < 0.5 ? 'a' : 'b', { type: 'next', hand: g.hand }, rng);
+      if (!g.prev || g.prev.hand !== h0 || JSON.stringify(g.prev.show) !== shown || !g.prev.events.length) bad.push('the last hand was not kept when the next was dealt');
     }
     if (g.pegs.a[0] + g.pegs.b[0] < before) bad.push('a score went down');
     for (const e of g.events) { if (e.why === 'thirty-one') saw31++; if (e.kind === 'go') sawGo++; }
@@ -56,6 +60,8 @@ for (let n = 0; n < 1500; n++) {
   if (sum(l) !== g.pegs[l][0]) bad.push(`loser tally ${sum(l)} != pegs ${g.pegs[l][0]}`);
   if (sum(w) < 121) bad.push(`winner tally ${sum(w)} < 121`);
   if (g.record.length !== 1 || g.record[0].winner !== w) bad.push('record not written');
+  { const nd = C.needs(g); if (!nd.a || !nd.b) bad.push('a finished game does not ask either player to deal again'); }
+  { const r2 = C.rematch(g, rng); if (!r2.last || r2.last.winner !== w || r2.last.pegs[w] !== 121 || r2.dealer !== l || r2.prev) bad.push('a rematch did not keep the finished game for the other phone'); }
   maxHands = Math.max(maxHands, g.hand);
 }
 ok(!bad.length, `${games} random games all finish at exactly 121, scores never fall, the tally matches the pegs` + (bad.length ? ': ' + [...new Set(bad)].slice(0, 5).join(' | ') : ''));
@@ -108,5 +114,22 @@ ok(saw31 > 0 && sawGo > 0 && sawHeels > 0, `random games reached thirty-one (${s
   const v = C.view(g, w);
   ok(!('deck' in v) && typeof v.hands[d] === 'number' && Array.isArray(v.hands[w]) && typeof v.crib === 'number', "a phone's view leaves out the deck, the other hand and the crib");
   const v0 = C.view(C.newGame(rng), 'a'); ok(v0.starter === null, 'the starter stays hidden during the discard');
+}
+// setting a game aside: noted in the record, with who did it, and handed to the other phone
+{
+  let g = C.newGame(rng); for (const w of 'ab') g = C.apply(g, w, { type: 'discard', cards: g.hands[w].slice(0, 2) }, rng);
+  const at = { a: g.pegs.a[0], b: g.pegs.b[0] }, n2 = C.rematch(g, rng, { setAside: 'b' });
+  const r = n2.record[n2.record.length - 1];
+  ok(r && r.setAside && r.by === 'b' && r.a === at.a && r.b === at.b && !r.winner, 'a game set aside is noted in the scorecard at its score, with who set it aside, and wins nobody anything');
+  ok(n2.last && n2.last.setAside && n2.last.by === 'b' && n2.n === g.n + 1, 'the new game carries word of the set-aside one for the other phone');
+}
+// a go is said once per count (the scenario that logged it twice)
+{
+  const st = (ha, hb) => ({ n: 1, hand: 1, phase: 'peg', winner: null, pegs: { a: [0, 0], b: [0, 0] }, dealer: 'b', tally: [{ hand: 1, dealer: 'b', heels: 0, peg: { a: 0, b: 0 }, show: { a: 0, b: 0 }, crib: 0 }], events: [], record: [], best: { a: 0, b: 0 },
+    hands: { a: H(ha), b: H(hb) }, kept: { a: H(ha), b: H(hb) }, crib: H('2S 3S 4S 5S'), starter: '9D', peg: { count: 0, seq: [], played: [], turn: 'a', last: null, goes: 0 } });
+  let g = st('KH QH 5C 2D', 'KD 9C 8C 7C');
+  for (const [w, c] of [['a', 'KH'], ['b', 'KD'], ['a', '5C'], ['a', '2D']]) g = C.apply(g, w, { type: 'play', card: c }, rng);
+  const goes = g.events.filter((e) => e.kind === 'go').map((e) => e.who + ':' + (e.why || 'go'));
+  ok(JSON.stringify(goes) === JSON.stringify(['b:go', 'a:one for the go']), `a player who can't go is logged saying go once, however many cards follow (${goes.join(', ')})`);
 }
 console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);

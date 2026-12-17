@@ -2,7 +2,7 @@
 (async () => {
   const R = {}, $ = (s) => document.querySelector(s), wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const STOP = '/*STOP*/', stop = async (at) => { if (STOP === at) { await wait(1800); scrollTo(0, (document.querySelector('#cbCard') || document.body).getBoundingClientRect().top + scrollY - 70); throw 'stop'; } };
-  const axe = async () => { if (!window.axe) return 'n/a'; const r = await window.axe.run(document.querySelector('#face-play')); return r.violations.map((v) => v.id + ':' + v.nodes.length).join(','); };
+  const axe = async () => { if (!window.axe) return 'n/a'; const r = await window.axe.run(document.querySelector('#face-play')); return r.violations.map((v) => v.id + ':' + v.nodes.length + ' [' + v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(' | ') + ']').join(','); };
   const until = async (f, ms = 6000) => { for (let t = 0; t < ms; t += 100) { try { if (f()) return true; } catch (e) {} await wait(100); } return false; };
   try {
     const n = new Date(), tk = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
@@ -39,6 +39,7 @@
       const g = (await ada()).game; if (g.phase !== 'peg') break;
       if (g.peg.turn === 'a') {
         await until(() => /Your (turn|lead)/.test($('#cbStatus').textContent), 4000);
+        if (R.fold == null) { scrollTo(0, 0); await wait(400); const hb = $('#cbHand').getBoundingClientRect().bottom + scrollY, bar = $('#facebar').getBoundingClientRect().height; R.fold = { hand: Math.round(hb), view: innerHeight, bar: Math.round(bar), go: Math.round($('#cbGo').getBoundingClientRect().bottom + scrollY), parts: ['header', '#cbCard', '.cbtop', '#cbScore', '#cbBoard', '#cbPres', '.cbsince', '#cbStatus', '#cbSide', '.cbtable', '#cbHand'].map((q) => { const e = $(q); if (!e) return q + ':-'; const r = e.getBoundingClientRect(); return q + ':' + Math.round(r.top + scrollY) + '-' + Math.round(r.bottom + scrollY); }).join(' ') }; }
         const can = btns().filter((x) => !x.classList.contains('dim'));
         if (!R.dimChecked && btns().some((x) => x.classList.contains('dim'))) { R.dimChecked = true; btns().find((x) => x.classList.contains('dim')).click(); await wait(50); R.dimToast = $('#toast').textContent; }
         const before = (await ada()).v; can[0].click(); await wait(50); if (!R.selOne) R.selOne = $('#cbGo').textContent;
@@ -48,6 +49,7 @@
         const bb = await ben(); const c = bb.game.hands.b.find((x) => bb.game.peg.count + Math.min(10, 'A23456789TJQK'.indexOf(x[0]) + 1) <= 31);
         await api({ action: 'game', who: 'b', v: bb.v, move: { type: 'play', card: c } }); await nudge();
         if (R.pileSeen && !R.stop2) { R.stop2 = 1; await stop('peg'); }
+        if (R.since == null && $('.cbsince')) R.since = $('.cbsince').textContent;
         if (!R.pileSeen) { R.pileSeen = document.querySelectorAll('.cbpiles .cbpile').length; R.countShown = $('.cbcount b').textContent; }
       }
     }
@@ -61,12 +63,28 @@
     R.scoreLine = $('#cbScore').textContent;
     { const it = document.querySelector('.cbitem[data-cards]'); if (it) { it.querySelector('button').click(); await wait(50); R.lit = document.querySelectorAll('.cbrow .cbimg.lit').length; } else R.lit = -1; }
     R.tallyRows = document.querySelectorAll('#cbTally tbody tr').length;
+    R.showStatus = $('#cbStatus').textContent; R.nextBtn = $('#cbNext').textContent; R.nextDealer = gs.dealer === 'a' ? 'b' : 'a';
     $('#cbNext').click(); await until(() => document.querySelectorAll('#cbHand .cbc').length === 6);
     R.hand2 = (await ada()).game.hand; R.dealerSwapped = (await ada()).game.dealer !== gs.dealer;
     // away from the face: when it becomes Ada's move, the Play button wears a dot
     $('#facebar [data-go="day"]').click(); await wait(800);
     b = await ben(); await api({ action: 'game', who: 'b', v: b.v, move: { type: 'discard', cards: b.game.hands.b.slice(0, 2) } }); await nudge();
     R.dotWhileAway = !$('#facebar [data-go="play"] .dot').hidden;
+    const both = async (until3) => { let G = await ada();
+      for (let i = 0; i < 2000 && G.game.phase !== 'done' && !until3(G.game); i++) {
+        const g = G.game;
+        if (g.phase === 'discard') { for (const w of ['a', 'b']) { const me = w === 'a' ? await ada() : await ben(); if (Array.isArray(me.game.disc[w]) ? !me.game.disc[w].length : !me.game.disc[w]) { if (me.game.phase === 'discard') await api({ action: 'game', who: w, v: me.v, move: { type: 'discard', cards: me.game.hands[w].slice(0, 2) } }); } } }
+        else if (g.phase === 'peg') { const w = g.peg.turn, me = w === 'a' ? await ada() : await ben(); const c = me.game.hands[w].find((x) => me.game.peg.count + Math.min(10, 'A23456789TJQK'.indexOf(x[0]) + 1) <= 31); await api({ action: 'game', who: w, v: me.v, move: { type: 'play', card: c } }); }
+        else if (g.phase === 'show') await api({ action: 'game', who: 'b', v: G.v, move: { type: 'next', hand: g.hand } });
+        G = await ada();
+      } return G; };
+    await both((g) => g.hand === 3 || g.phase === 'done');
+    if ((await ada()).game.phase !== 'done') {
+      $('#facebar [data-go="play"]').click(); await until(() => $('.cbaway'), 5000);
+      R.away = ($('.cbaway summary') || {}).textContent || ''; R.awayParts = document.querySelectorAll('.cbaway .cbpart').length;
+      $('.cbaway').open = true; $('#cbAwayOk').click(); await wait(200); R.awayGone = !$('.cbaway');
+      $('#facebar [data-go="day"]').click(); await wait(600);
+    } else R.away = 'skipped: game over';
     // finish the game quickly through the API for both players
     let G = await ada();
     for (let i = 0; i < 2000 && G.game.phase !== 'done'; i++) {
@@ -84,9 +102,14 @@
     R.winnerPeg = (() => { const w = G.game.winner; return G.game.pegs[w][0] === 121; })();
     $('#cbAgain').click(); await until(() => document.querySelectorAll('#cbHand .cbc').length === 6);
     const g2 = (await ada()).game; R.game2 = g2.n === 2 && g2.record.length === 1 && g2.dealer !== G.game.winner;
+    // Ben sets game 2 aside: Ada's table says so, and the scorecard notes it
+    { const bb = await ben(); await api({ action: 'game', who: 'b', v: bb.v, move: { type: 'new', over: true } });
+      await until(() => /set game 2 aside/.test(($('.cbaway') || {}).textContent || ''), 6000);
+      R.aside = ($('.cbaway') || {}).textContent || ''; R.asideCard = [...document.querySelectorAll('.cbgames li')].map((x) => x.textContent).join(' | '); }
     $('#cubeBtn').click(); await wait(100); R.ovCards = document.querySelectorAll('#overview .ovcard').length; R.ovPlay = ($('#overview .ovcard[data-go="play"] .ovsum') || {}).textContent; $('#ovClose').click();
-    R.small = [...document.querySelectorAll('#face-play button,#facebar button')].filter((e) => e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().height < 44 && !e.closest('.cbrec')).map((e) => e.className || e.textContent).slice(0, 5);
+    R.small = [...document.querySelectorAll('#face-play button,#facebar button')].filter((e) => e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().height < 44 ).map((e) => e.className || e.textContent).slice(0, 5);
     R.pageWide = document.documentElement.scrollWidth > innerWidth + 1;
   } catch (e) { if (e === 'stop') return; R.error = String((e && e.stack) || e); }
-  const p = document.createElement('pre'); p.id = '__r'; p.hidden = true; p.textContent = JSON.stringify(R); document.body.append(p);
+  const p = document.createElement('pre'); p.id = '__r'; p.hidden = true; p.textContent = JSON.stringify(R);
+  (window.parent !== window ? parent.document.body : document.body).append(p); // in a phone-sized frame, report to the page around it
 })();

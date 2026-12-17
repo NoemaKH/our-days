@@ -99,31 +99,90 @@ function court(r, s) {
     <path d="M44 108q6 6 12 0" stroke="${ink}" stroke-width="2.2" fill="none"/>`;
 }
 
+// ---------- the aces: a folk spirit for each suit's wood ----------
+const ACE_NAME = { S: 'Nisse', H: 'Kodama', D: 'Shika', C: 'Tusse' };
+function ace(s) {
+  if (s === 'S') { // the nisse, the farm's small keeper, under a spruce in snow
+    return `<circle cx="68" cy="50" r="6" fill="${P.gold}"/><circle cx="70.5" cy="48.5" r="5" fill="${P.washi}"/>
+      <rect x="35" y="86" width="4" height="10" fill="${P.bark}"/>
+      <path d="M37 46l-9 13h18zM37 53l-12 17h24zM37 62l-15 24h30z" fill="${P.spruce}" stroke="${P.sumi}" stroke-width="1.1" stroke-linejoin="round"/>
+      <path d="M31 62h4M40 62h3M27 74h5M41 74h5" stroke="${P.washi}" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M53 100q1-16 11-17q10 1 11 17z" fill="#55657A" stroke="${P.sumi}" stroke-width="1.1"/>
+      <circle cx="64" cy="79" r="5.2" fill="#F1D3B5" stroke="${P.sumi}" stroke-width=".9"/>
+      <path d="M58.5 80q5.5 15 11 0q-5.5 4-11 0z" fill="${P.washi}" stroke="${P.sumi}" stroke-width=".9"/>
+      <path d="M57.5 78q2-18 15-23q-6 9-3 23z" fill="${P.beni}" stroke="${P.sumi}" stroke-width="1.1" stroke-linejoin="round"/>
+      <circle cx="64.4" cy="80.6" r="1.7" fill="#E09A84"/><circle cx="62" cy="78.6" r=".7" fill="${P.sumi}"/><circle cx="66.6" cy="78.6" r=".7" fill="${P.sumi}"/>
+      <path d="M22 100q28-6 56 0" stroke="${P.sumi}" stroke-width="1.1" fill="none"/>`;
+  }
+  if (s === 'H') { // a kodama, the spirit that lives in an old tree, beneath a camellia branch
+    let fl = ''; for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; fl += `<circle cx="${(66 + 5.4 * Math.cos(a)).toFixed(1)}" cy="${(52 + 5.4 * Math.sin(a)).toFixed(1)}" r="5.6" fill="${P.beni}" stroke="${P.sumi}" stroke-width=".9"/>`; }
+    return `<path d="M24 44q22 2 46 10" stroke="${P.bark}" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+      <path d="M36 47q-4-8 4-11q2 7-4 11zM50 50q2-9 10-8q-3 8-10 8z" fill="${P.moss}" stroke="${P.sumi}" stroke-width=".8"/>${fl}
+      <circle cx="66" cy="52" r="3.4" fill="${P.gold}" stroke="${P.sumi}" stroke-width=".6"/>
+      <path d="M38 102q-2-16 4-22q8-4 16 0q6 6 4 22z" fill="${P.birch}" stroke="${P.sumi}" stroke-width="1.1"/>
+      <ellipse cx="50" cy="72" rx="11" ry="10" fill="${P.birch}" stroke="${P.sumi}" stroke-width="1.1" transform="rotate(-8 50 72)"/>
+      <ellipse cx="46" cy="71" rx="1.6" ry="2.2" fill="${P.sumi}"/><ellipse cx="54" cy="70" rx="1.6" ry="2.2" fill="${P.sumi}"/><ellipse cx="50.5" cy="77" rx="1.4" ry="1.8" fill="${P.sumi}"/>
+      <path d="M44 88l-6 6M56 88l6 5" stroke="${P.sumi}" stroke-width="1" stroke-linecap="round"/>
+      <circle cx="31" cy="66" r="1" fill="${P.gold}"/><circle cx="70" cy="80" r="1.2" fill="${P.gold}"/><circle cx="34" cy="86" r=".8" fill="${P.gold}"/>`;
+  }
+  if (s === 'D') { // the shika, the deer that carries messages for the gods, under falling maple
+    const leaf = (x, y, r) => `<path d="${maplePath(x, y, r)}" fill="${P.vermilion}" stroke="${P.sumi}" stroke-width=".7" stroke-linejoin="round"/>`;
+    return `${leaf(30, 50, 8)}${leaf(70, 46, 6)}${leaf(26, 74, 5)}
+      <path d="M22 104q14-5 28 0t28 0" stroke="${P.sea}" stroke-width="1.4" fill="none"/>
+      <path d="M38 88l-1 14M44 90v13M58 90l1 13M63 87l2 14" stroke="${P.bark}" stroke-width="2.4" stroke-linecap="round"/>
+      <ellipse cx="50" cy="84" rx="16" ry="8.5" fill="#A86A3C" stroke="${P.sumi}" stroke-width="1.1"/>
+      <path d="M58 82q2-12 5-17l6 1q-2 10-5 17z" fill="#A86A3C" stroke="${P.sumi}" stroke-width="1"/>
+      <path d="M62 66q3-6 11-4q2 3-2 5l-8 2z" fill="#A86A3C" stroke="${P.sumi}" stroke-width="1"/>
+      <path d="M64 64q-3-8-1-14M63 57l-4-3M64 64q3-8 9-11M69 56l1-5" stroke="${P.bark}" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+      <circle cx="67.5" cy="64.6" r=".9" fill="${P.sumi}"/>
+      <circle cx="42" cy="81" r="1.2" fill="${P.washi}"/><circle cx="48" cy="79" r="1.2" fill="${P.washi}"/><circle cx="54" cy="81" r="1.2" fill="${P.washi}"/><circle cx="45" cy="85" r="1" fill="${P.washi}"/><circle cx="51" cy="84" r="1" fill="${P.washi}"/>`;
+  }
+  // the tusse, a small troll of the Norwegian wood, keeping its fairy ring of mushrooms
+  const shroom = (x, y, w) => `<path d="M${x - w * .16} ${y}h${w * .32}v${w * .45}h-${w * .32}z" fill="${P.birch}" stroke="${P.sumi}" stroke-width=".8"/><path d="M${x - w / 2} ${y + 1}q${w / 2}-${w * .7} ${w} 0z" fill="${P.beni}" stroke="${P.sumi}" stroke-width=".9"/><circle cx="${x - w * .15}" cy="${y - w * .16}" r="${w * .06}" fill="${P.washi}"/>`;
+  return `<ellipse cx="50" cy="100" rx="30" ry="6" fill="${P.moss}" stroke="${P.sumi}" stroke-width="1"/>
+    ${shroom(26, 94, 11)}${shroom(74, 94, 10)}${shroom(34, 100, 8)}${shroom(67, 101, 8)}
+    <path d="M36 98q-2-20 14-22q16 2 14 22z" fill="#4F6B4A" stroke="${P.sumi}" stroke-width="1.1"/>
+    <ellipse cx="50" cy="68" rx="10" ry="9" fill="#8C9F7A" stroke="${P.sumi}" stroke-width="1.1"/>
+    <path d="M38 64q12-18 24 0z" fill="${P.birch}" stroke="${P.sumi}" stroke-width="1"/><circle cx="45" cy="59" r="1.2" fill="${P.sumi}"/><circle cx="54" cy="58" r="1" fill="${P.sumi}"/>
+    <ellipse cx="51" cy="71" rx="3.6" ry="2.8" fill="#B07A5A" stroke="${P.sumi}" stroke-width=".7"/>
+    <circle cx="46" cy="67" r="1" fill="${P.sumi}"/><circle cx="55" cy="67" r="1" fill="${P.sumi}"/>
+    <path d="M46 75q4 3 8 0" stroke="${P.sumi}" stroke-width=".8" fill="none"/>
+    <circle cx="30" cy="62" r="1.3" fill="${P.gold}"/><circle cx="70" cy="56" r="1.1" fill="${P.gold}"/><circle cx="74" cy="72" r=".9" fill="${P.gold}"/>`;
+}
+
 const COURT_NAME = { J: 'Kitsune', Q: 'Tsuru', K: 'Elg' };
+const plate = (name, ink) => `<rect x="26" y="114" width="48" height="13" rx="2" fill="${P.washi}" stroke="${ink}" stroke-width="1"/><text x="50" y="123.6" text-anchor="middle" font-size="8.4" letter-spacing="1.4" font-family="Inter,system-ui,sans-serif" font-weight="700" fill="${ink}">${name.toUpperCase()}</text>`;
 let uid = 0;
 // A card face, 100 × 140. `small` drops the inner detail that would be lost at hand size.
 export function cardSVG(c, { cls = '', title = true, hidden = false } = {}) {
   const r = c[0], s = c[1], S = SUIT[s], id = 'c' + (++uid), n = '123456789T'.indexOf(r) + 1;
   const face = r === 'J' || r === 'Q' || r === 'K';
   let art;
-  if (face) art = `<rect x="14" y="30" width="72" height="84" rx="4" fill="${S.sky}" opacity=".22"/>${court(r, s)}
-    <rect x="26" y="114" width="48" height="13" rx="2" fill="${P.washi}" stroke="${S.ink}" stroke-width="1"/><text x="50" y="123.6" text-anchor="middle" font-size="8.4" letter-spacing="1.4" font-family="Inter,system-ui,sans-serif" font-weight="700" fill="${S.ink}">${COURT_NAME[r].toUpperCase()}</text>`;
-  else if (r === 'A') art = `<circle cx="50" cy="72" r="34" fill="none" stroke="${P.gold}" stroke-width="1.4"/><circle cx="50" cy="72" r="30" fill="${S.sky}" opacity=".18"/>${motif(s, true)}`;
+  // court art sits a little in and down, so the corner index stays clear of antlers and wings
+  if (face) art = `<rect x="27" y="30" width="62" height="84" rx="4" fill="${S.sky}" opacity=".22"/><g transform="translate(57 74) scale(.8) translate(-50 -72)">${court(r, s)}</g>${plate(COURT_NAME[r], S.ink)}`;
+  else if (r === 'A') art = `<circle cx="54" cy="76" r="31" fill="${S.sky}" opacity=".18"/><circle cx="54" cy="76" r="33" fill="none" stroke="${P.gold}" stroke-width="1.2"/><g transform="translate(54 76) scale(.86) translate(-50 -76)">${ace(s)}</g>${plate(ACE_NAME[s], S.ink)}`;
   else {
     let dots = ''; const w = Math.min(n, 5), rows = Math.ceil(n / 5);
     for (let i = 0; i < n; i++) { const row = Math.floor(i / 5), inRow = row === rows - 1 ? n - row * 5 : 5, col = i % 5; dots += pip(s, 50 - inRow * 6 + col * 12 + 1, 106 + row * 12, 9, S.ink); }
     void w; art = motif(s, false) + dots;
   }
   return `<svg class="pcard ${cls}" viewBox="0 0 100 140" ${hidden ? 'aria-hidden="true"' : `role="img" aria-label="${cardName(c)}"`}>${title && !hidden ? `<title>${cardName(c)}</title>` : ''}
-    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${S.sky}" stop-opacity=".75"/><stop offset=".42" stop-color="${S.sky}" stop-opacity="0"/></linearGradient></defs>
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${S.sky}" stop-opacity=".75"/><stop offset=".42" stop-color="${S.sky}" stop-opacity="0"/></linearGradient>
+      <pattern id="${id}w" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M2 3l6 1M10 10l5-1M3 12l3 2M12 2l2 3" stroke="${P.bark}" stroke-opacity=".12" stroke-width=".6" stroke-linecap="round"/></pattern></defs>
     <rect x="1" y="1" width="98" height="138" rx="9" fill="${P.washi}" stroke="${P.sumi}" stroke-opacity=".35"/>
+    <rect x="1" y="1" width="98" height="138" rx="9" fill="url(#${id}w)"/>
     <rect x="1" y="1" width="98" height="138" rx="9" fill="url(#${id})"/>
+    ${WAVES}${sparkle4(86, 18, 4.6)}
     <rect x="6" y="6" width="88" height="128" rx="6" fill="none" stroke="${S.ink}" stroke-opacity=".45" stroke-width=".9"/>
     ${art}
     <text x="9" y="30" font-size="27" font-family="'Cormorant Garamond',Georgia,serif" font-weight="600" fill="${S.ink}">${rankLabel(c)}</text>
     ${pip(s, 10, 35, 14, S.ink)}
   </svg>`;
 }
+
+// the sea along every face's foot, and one star in its sky: the board's two worlds on each card
+const WAVES = (() => { let d = ''; for (let x = 10; x < 90; x += 8) d += `M${x} 132.5a4 4 0 0 1 8 0`; return `<path d="${d}" stroke="#2F6F7E" stroke-opacity=".55" stroke-width=".9" fill="none"/>`; })();
+function sparkle4(x, y, s) { return `<path d="M${x} ${y - s}L${x + s * .24} ${y - s * .24}L${x + s} ${y}L${x + s * .24} ${y + s * .24}L${x} ${y + s}L${x - s * .24} ${y + s * .24}L${x - s} ${y}L${x - s * .24} ${y - s * .24}z" fill="${P.gold}"/>`; }
 
 // the back: a whirlpool of stars over woodblock waves, the same sea as the board
 export function backSVG(cls = '') {
@@ -168,11 +227,13 @@ export function boardGeometry() {
   return { C, A, B, hole: (lane, k) => (k >= 121 ? [C, C] : (lane === 'a' ? A : B).at(lane === 'a' ? A.dist(k) : B.dist(k))) };
 }
 
-export function boardSVG(geo, lanes) {
+export function boardSVG(geo, lanes, labels = {}) {
   // lanes: { a: colour, b: colour }, in the order a then b
   const { C, A, B } = geo, poly = (arm) => 'M' + arm.pts.filter((_, i) => i % 3 === 0).map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L');
   let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   let stars = ''; for (let i = 0; i < 70; i++) { const x = rnd() * 360, y = rnd() * 220, r = rnd() < .85 ? .5 + rnd() * .7 : 1.3; stars += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" fill="${rnd() < .3 ? P.gold : P.foam}" opacity="${(.4 + rnd() * .6).toFixed(2)}"/>`; }
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const lab = (t, x, y, anchor, col) => (t ? `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="11" font-family="Inter,system-ui,sans-serif" font-weight="700" fill="${col}" paint-order="stroke" stroke="${P.night}" stroke-width="3">${esc(t)}</text>` : '');
   const sparkle = (x, y, s) => `<path d="M${x} ${y - s}L${x + s * .22} ${y - s * .22}L${x + s} ${y}L${x + s * .22} ${y + s * .22}L${x} ${y + s}L${x - s * .22} ${y + s * .22}L${x - s} ${y}L${x - s * .22} ${y - s * .22}z" fill="${P.gold}"/>`;
   // woodblock waves rising in the lower half of the board
   let sea = '';
@@ -197,14 +258,15 @@ export function boardSVG(geo, lanes) {
     <g clip-path="url(#bclip)">
       <rect width="360" height="360" fill="url(#bsky)"/>${stars}
       <g mask="url(#bseamask)">${sea}</g>
-      <path d="${poly(A)}" stroke="${lanes.a}" stroke-opacity=".16" stroke-width="15" fill="none" stroke-linecap="round"/>
-      <path d="${poly(B)}" stroke="${lanes.b}" stroke-opacity=".16" stroke-width="15" fill="none" stroke-linecap="round"/>
+      <path d="${poly(A)}" stroke="${lanes.a}" stroke-opacity=".3" stroke-width="15" fill="none" stroke-linecap="round"/>
+      <path d="${poly(B)}" stroke="${lanes.b}" stroke-opacity=".3" stroke-width="15" fill="none" stroke-linecap="round"/>
       <path d="${poly(A)}" stroke="${P.foam}" stroke-opacity=".35" stroke-width=".7" fill="none" stroke-dasharray="1 5"/>
       <path d="${poly(B)}" stroke="${P.foam}" stroke-opacity=".35" stroke-width=".7" fill="none" stroke-dasharray="1 5"/>
       ${sparkle(40, 36, 5)}${sparkle(318, 58, 4)}${sparkle(300, 300, 3.5)}${sparkle(62, 320, 3)}
       <circle cx="${C}" cy="${C}" r="40" fill="url(#bglow)"/>
       <circle cx="${C}" cy="${C}" r="15" fill="url(#bmoon)"/><circle cx="${C + 4}" cy="${C - 3}" r="2.2" fill="#C9A55E" opacity=".5"/><circle cx="${C - 5}" cy="${C + 4}" r="1.6" fill="#C9A55E" opacity=".45"/>
       ${holes('a', A)}${holes('b', B)}${marks}
+      ${lab(labels.a, 354, 166, 'end', lanes.a)}${lab(labels.b, 6, 202, 'start', lanes.b)}
       <g class="pegs"></g>
     </g>
     <rect x=".5" y=".5" width="359" height="359" rx="26" fill="none" stroke="${P.gold}" stroke-opacity=".55"/>
