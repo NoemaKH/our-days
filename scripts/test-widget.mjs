@@ -123,9 +123,10 @@ const preview = (r, name) => { if (!process.env.PREVIEW) return; const im = r.op
   ok(r.widget.url === `${BASE}/#play`, 'board: tapping opens straight onto the Play face');
   ok(r.texts.includes('Cribbage') && r.texts.includes(`You ${g.game.pegs.a[0]} · Ben ${g.game.pegs.b[0]}`), 'board: the score, as the table has it');
   ok(r.texts.includes('Your move: two cards for the crib.'), "board on Ada's phone: her discard is still to make, and it says so");
-  const front = (hex) => r.fills.filter((f) => f.col === hex && f.a === 1 && f.r.w > 10);
+  const front = (hex) => r.fills.filter((f) => f.col === hex && f.a === 1);
   ok(front('#A9C3EA').length === 1 && front('#F2DE9E').length === 1, 'board: one front peg each, in your colour and theirs');
   ok(r.texts.includes('You') && r.texts.includes('Ben'), 'board: each lane is labelled');
+  { const sz = r.ops.map((o) => o.find((x) => x[0] === 'rect')).filter(Boolean).map((x) => x[1].w); ok(sz.length && Math.max(...sz) <= 160, `board: drawn at the size it shows (${sz.join(', ')} pt), as iPhone refuses widget images much larger than the widget`); }
   keychain.set('ourdays.link', `${BASE}/#me-b-${code}`);
   r = await run({ family: 'small', param: 'cribbage' });
   preview(r, 'board-small-ben');

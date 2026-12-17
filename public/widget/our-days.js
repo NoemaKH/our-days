@@ -141,6 +141,7 @@ function xImage(sum, size) {
 }
 
 const BOARD = { night: '#0B1630', indigo: '#1B2D55', prussian: '#14386B', foam: '#E9F0F2', gold: '#E2C27A' };
+// size is in points, the size it shows at: iPhone refuses a widget whose image is much larger than the widget
 function boardImage(view, me, size, labels) {
   const c = new DrawContext(); c.size = new Size(size, size); c.opaque = false; c.respectScreenScale = true;
   const k = size / 360, G = boardGeo(), them = me === 'a' ? 'b' : 'a';
@@ -171,8 +172,8 @@ function boardImage(view, me, size, labels) {
     disc(bx, by, 6.4, col(BOARD.night)); disc(bx, by, 5.2, col(lane[w], 0.8));
     disc(fx, fy, 15, col('#FFFFFF', 0.18)); disc(fx, fy, 9, col(BOARD.night)); disc(fx, fy, 7.6, col(lane[w])); disc(fx - 2.2, fy - 2.2, 2.4, col('#FFFFFF', 0.85));
   }
-  if (labels && size >= 200) {
-    c.setFont(Font.boldSystemFont(Math.max(9, 12 * k))); c.setTextColor(col(lane[me]));
+  if (labels && size >= 120) {
+    c.setFont(Font.boldSystemFont(Math.max(7, 12 * k))); c.setTextColor(col(lane[me]));
     c.drawText(labels[me], new Point((me === 'a' ? 318 : 6) * k, (me === 'a' ? 150 : 190) * k));
     c.setTextColor(col(lane[them])); c.drawText(labels[them], new Point((them === 'a' ? 318 : 6) * k, (them === 'a' ? 150 : 190) * k));
   }
@@ -189,16 +190,16 @@ function buildBoard(family, data) {
   if (family === 'accessoryCircular') { w.addSpacer(); const t = w.addText(v.has ? String(v.pegs.me[0]) : '♠'); t.font = Font.boldSystemFont(20); t.centerAlignText(); w.addSpacer(); return w; }
   if (family === 'accessoryRectangular') { const a = w.addText(v.has ? v.sub : 'Cribbage'); a.font = Font.boldSystemFont(14); const b = w.addText(v.line); b.font = Font.systemFont(12); b.lineLimit = 2; return w; }
   if (family === 'small') {
-    const r = w.addStack(); r.addSpacer(); const im = r.addImage(boardImage(v, me, 300)); im.imageSize = new Size(96, 96); im.cornerRadius = 12; r.addSpacer();
+    const r = w.addStack(); r.addSpacer(); const im = r.addImage(boardImage(v, me, 96)); im.imageSize = new Size(96, 96); im.cornerRadius = 12; r.addSpacer();
     w.addSpacer(4); text(w, v.line, Font.semiboldSystemFont ? Font.semiboldSystemFont(12) : Font.boldSystemFont(12), turnCol, 2);
     text(w, v.sub, Font.mediumSystemFont(10), COL.mute, 1);
   } else if (family === 'large') {
     text(w, 'Cribbage', Font.boldSystemFont(17), COL.theirs); w.addSpacer(8);
-    const r = w.addStack(); r.addSpacer(); const im = r.addImage(boardImage(v, me, 600, labels)); im.imageSize = new Size(250, 250); im.cornerRadius = 22; r.addSpacer();
+    const r = w.addStack(); r.addSpacer(); const im = r.addImage(boardImage(v, me, 250, labels)); im.imageSize = new Size(250, 250); im.cornerRadius = 22; r.addSpacer();
     w.addSpacer(10); text(w, v.line, Font.boldSystemFont(17), turnCol, 2); text(w, v.sub, Font.mediumSystemFont(13), COL.mute, 1);
   } else {
     const row = w.addStack(); row.layoutHorizontally(); row.centerAlignContent();
-    const im = row.addImage(boardImage(v, me, 400, labels)); im.imageSize = new Size(132, 132); im.cornerRadius = 16;
+    const im = row.addImage(boardImage(v, me, 132, labels)); im.imageSize = new Size(132, 132); im.cornerRadius = 16;
     row.addSpacer(12);
     const right = row.addStack(); right.layoutVertically();
     text(right, 'Cribbage', Font.boldSystemFont(15), COL.theirs); right.addSpacer(6);
@@ -259,7 +260,9 @@ async function main() {
   }
   const link = parseLink(linkText);
   const data = link ? Object.assign(await load(link), { link }) : { error: 'Open Scriptable and run Our days once to paste your link.' };
-  const w = (board ? buildBoard : build)(config.widgetFamily || 'medium', data);
+  let w;
+  try { w = (board ? buildBoard : build)(config.widgetFamily || 'medium', data); }
+  catch (e) { w = new ListWidget(); const t = w.addText(`Our days couldn't draw this widget: ${e.message || e}`); t.font = Font.systemFont(11); t.textColor = new Color(COL.ink); const g = new LinearGradient(); g.colors = [new Color(COL.bg1), new Color(COL.bg2)]; g.locations = [0, 1]; w.backgroundGradient = g; }
   if (config.runningInWidget) Script.setWidget(w); else await w.presentMedium();
   Script.complete();
 }
