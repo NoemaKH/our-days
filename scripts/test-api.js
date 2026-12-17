@@ -56,4 +56,31 @@ ok(s.settings.births.a.place.lat === 44.48 && s.settings.births.a.time === '12:0
 const bad = JSON.parse(JSON.stringify(bset)); bad.births.a.place.tz = 'x; drop table'; bad.births.a.time = '25:99';
 await call('POST', { action: 'settings', settings: bad }, code); r = await call('GET', null, code); s = await r.json();
 ok(!s.settings.births.a, 'a bad time zone is refused');
+// cribbage
+{
+  const gm = (who, move, v) => call('POST', { action: 'game', who, move, v }, code).then(async (x) => ({ status: x.status, ...(await x.json()) }));
+  const gget = (who) => fetch(base, { headers: { 'x-couple': code, 'x-part': 'game', 'x-who': who } }).then((x) => x.json());
+  let g = await gget('a'); ok(g.game === null && g.v === 0, 'no game until one is started');
+  g = await gm('a', { type: 'play', card: 'AS' }, 0); ok(g.status === 400, 'a move with no game is refused');
+  g = await gm('a', { type: 'new' }, 0); ok(g.status === 200 && g.v === 1 && g.game.phase === 'discard' && g.game.hands.a.length === 6 && g.game.hands.b === 6, 'a new game deals six each; your view shows only your own cards');
+  const raw = await (await fetch(base, { headers: { 'x-couple': code, 'x-part': 'game', 'x-who': 'b' } })).text();
+  ok(!raw.includes('"deck"') && JSON.parse(raw).game.starter === null, 'the deck and the starter never leave the server during the discard');
+  ok((await gm('a', { type: 'new' }, 1)).status === 409, 'a second "new" mid-game is refused unless asked to start over');
+  const ga = (await gget('a')).game, gb = (await gget('b')).game;
+  ok((await gm('a', { type: 'discard', cards: ga.hands.a.slice(0, 2) }, 0)).status === 409, 'a move made against an old version is refused, with the current game');
+  g = await gm('a', { type: 'discard', cards: ga.hands.a.slice(0, 2) }, 1); ok(g.status === 200 && g.v === 2 && g.game.hands.a.length === 4, 'your discard goes to the crib');
+  const late = await gm('b', { type: 'discard', cards: gb.hands.b.slice(0, 2) }, 1);
+  ok(late.status === 409 && late.v === 2, 'two phones discarding at once: the second is told to read again');
+  g = await gm('b', { type: 'discard', cards: gb.hands.b.slice(0, 2) }, 2);
+  ok(g.status === 200 && g.game.phase === 'peg' && /^[A2-9TJQK][SHDC]$/.test(g.game.starter) && typeof g.game.hands.a === 'number', 'both discards in: the starter is cut and play begins');
+  const turn = g.game.peg.turn, nt = turn === 'a' ? 'b' : 'a';
+  const mine = (await gget(nt)).game.hands[nt];
+  ok((await gm(nt, { type: 'play', card: mine[0] }, g.v)).status === 400, 'playing out of turn is refused');
+  const t = await gget(turn), card = t.game.hands[turn][0];
+  g = await gm(turn, { type: 'play', card }, t.v); ok(g.status === 200 && g.game.peg.played[0].card === card, 'a card played is on the table for both');
+  r = await call('GET', null, code); s = await r.json(); ok(s.game && s.game.needs[nt] === true && s.game.needs[turn] === false && s.game.v === g.v, 'the main state says whose move it is');
+  const seen = await gget('b'); ok(seen.seen.b > Date.now() - 60000, 'opening the game marks you as here');
+  g = await gm('a', { type: 'new', over: true }, g.v); ok(g.status === 200 && g.game.n === 2 && g.game.record.length === 0, 'starting over mid-game deals a new game and records nothing');
+  ok((await gm('c', { type: 'new' }, g.v)).status === 400, 'a bad player is refused');
+}
 server.close(); console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

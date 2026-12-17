@@ -109,7 +109,7 @@ label small{font-weight:400;color:var(--mute)}
 @keyframes inU{from{transform:translateY(100%) rotateX(90deg)}to{transform:none}}@keyframes outU{to{transform:translateY(-100%) rotateX(-90deg)}}
 .face.fadeIn{animation:fade .18s both}@keyframes fade{from{opacity:0}}
 body.hasbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
-.facebar{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));background:color-mix(in srgb,var(--card) 94%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 -1px 0 var(--soft)}
+.facebar{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));background:color-mix(in srgb,var(--card) 94%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 -1px 0 var(--soft)}
 .facebar[hidden]{display:none}
 .facebar button{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px;border:0;background:none;color:var(--mute);font-size:11px;font-weight:600;border-radius:12px}
 .facebar svg,.ovcard svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -124,10 +124,78 @@ body.hasbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 .ovcard{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:132px;padding:16px;border:0;border-radius:18px;background:var(--card);color:var(--ink);text-align:left;box-shadow:0 8px 24px rgba(0,0,0,.18);animation:card .42s cubic-bezier(.2,.7,.2,1) both}
 .ovcard svg{color:var(--print)}.ovcard b{font:500 21px/1.15 "Cormorant Garamond",Georgia,serif}.ovsum{font-size:13px;color:var(--mute)}
 .ovcard.cur{box-shadow:inset 0 0 0 2px var(--leaf),0 8px 24px rgba(0,0,0,.18)}
-.ovcard:nth-child(2){animation-delay:.04s}.ovcard:nth-child(3){animation-delay:.08s}.ovcard:nth-child(4){animation-delay:.12s}.ovcard:nth-child(5){animation-delay:.16s}.ovcard:nth-child(6){animation-delay:.2s}
+.ovcard:nth-child(2){animation-delay:.04s}.ovcard:nth-child(3){animation-delay:.08s}.ovcard:nth-child(4){animation-delay:.12s}.ovcard:nth-child(5){animation-delay:.16s}.ovcard:nth-child(6){animation-delay:.2s}.ovcard:nth-child(7){animation-delay:.24s}
 @keyframes card{from{opacity:0;transform:rotateX(-35deg) translateY(16px)}}
 @media(prefers-reduced-motion:reduce){.face[class*="in"],.face[class*="out"],.ovcard{animation:none}.face.fadeIn{animation:fade .18s both}}
 @media print{.facebar,.overview,.cubebtn{display:none!important}}
+/* cribbage */
+.cbtop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cbsound{border:0;background:none;color:var(--mute);font-size:13px;font-weight:600;min-height:44px;padding:0 4px}
+.cbscore{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 10px;font-size:15px}
+.cbs{display:flex;align-items:center;gap:6px;font-weight:600}.cbs b{font:700 26px/1 Inter,system-ui,sans-serif;letter-spacing:-.02em}
+.cbs i{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1.5px #0B1630}.cbs.mine i{background:#A9C3EA}.cbs.theirs i{background:#F2DE9E}
+.cbto{font-size:12px;color:var(--mute);text-align:center}
+.cbboard{position:relative;margin:0 -8px}.cbboard .board{display:block;width:100%;height:auto;border-radius:26px;box-shadow:0 10px 30px rgba(11,22,48,.35)}
+.cbboard .halo{animation:halo 2.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes halo{50%{opacity:.45;transform:scale(1.25)}}
+.cbpop{font:800 15px Inter,system-ui,sans-serif;paint-order:stroke;stroke:#0B1630;stroke-width:3px;animation:pop 1.6s ease-out forwards}.cbpop.mine{fill:#A9C3EA}.cbpop.theirs{fill:#F2DE9E}
+@keyframes pop{0%{opacity:0;transform:translateY(6px)}15%{opacity:1}75%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
+.cbripple{fill:none;stroke-width:2;transform-box:fill-box;transform-origin:center;animation:ripple 1s ease-out forwards}.cbripple.mine{stroke:#A9C3EA}.cbripple.theirs{stroke:#F2DE9E}
+@keyframes ripple{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(4)}}
+.cbboard.won .board{animation:wonglow 2.4s ease-in-out 3}
+@keyframes wonglow{50%{box-shadow:0 0 0 3px #E2C27A,0 0 40px rgba(226,194,122,.7)}}
+.cbstars{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:26px}
+.cbstars i{position:absolute;left:var(--x);top:-12px;width:10px;height:10px;background:#E2C27A;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);transform:scale(var(--s));animation:fall 2.6s ease-in var(--d) forwards}
+@keyframes fall{to{transform:translateY(380px) rotate(240deg) scale(var(--s));opacity:0}}
+.cbpres{min-height:22px;margin:8px 0 0;font-size:13px;color:var(--mute);text-align:center}
+.cbpres.here::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--leaf);margin-right:6px;animation:halo 2s infinite}
+.cbstatus{font-size:16px;margin:10px 0 6px;text-align:center}.cbstatus b{font-size:19px}
+.cbcut{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin:10px 0 0}.cbcut span:last-child{flex:1}
+.cbimg{display:inline-block;line-height:0}.pcard{border-radius:7px;display:block}.cbimg .pcard{width:100%;height:auto;display:block}
+.cbimg.xs{width:26px}.cbimg.sm{width:46px}
+.cbopp{display:flex;align-items:center;justify-content:center;gap:0;margin:8px 0 0;font-size:12px;color:var(--mute)}.cbopp .cbimg{margin-right:-12px}.cbopp span:last-child{margin-left:20px}
+.cbtable{display:grid;grid-template-columns:58px 1fr 58px;gap:8px;align-items:start;margin:12px 0 4px;padding:10px;border-radius:16px;background:linear-gradient(180deg,#14386B,#0B1630);color:#F5F1E6}
+.cblabel{display:block;font-size:11px;font-weight:600;opacity:.8;margin:0 0 4px;text-align:center}
+.cbdeck,.cbcrib{text-align:center}.cbn{display:block;font-size:11px;opacity:.8;margin-top:3px}
+.cbempty{display:inline-block;width:46px;height:64px;border:1px dashed #F5F1E655;border-radius:7px}
+.cbcount{text-align:center}.cbcount>b{display:block;font:700 30px/1 Inter,system-ui,sans-serif;color:#F2DE9E}
+.cbpiles{position:relative;height:78px;margin-top:6px}
+.cbpile{position:absolute;top:0;left:calc(50% - 26px + (var(--i) - 1.5) * 20px);width:44px;line-height:0;border-radius:7px;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.cbpile .pcard{width:100%;height:auto}.cbpile.mine{box-shadow:0 0 0 2px #A9C3EA,0 2px 6px rgba(0,0,0,.4)}.cbpile.theirs{box-shadow:0 0 0 2px #F2DE9E,0 2px 6px rgba(0,0,0,.4)}
+.cbpile.old{opacity:.45}.cbpile.fresh{animation:lay .45s cubic-bezier(.2,.8,.3,1.2) both}
+@keyframes lay{from{opacity:0;transform:translateY(26px) rotate(-8deg) scale(.9)}}
+.cbreset{position:absolute;left:0;right:0;bottom:-2px;font-size:11px;opacity:.85}
+.cbhand{display:flex;justify-content:center;gap:5px;margin:12px 0 0;padding-top:10px}
+.cbc{flex:0 1 66px;padding:0;border:0;background:none;line-height:0;border-radius:8px;transition:transform .18s cubic-bezier(.2,.8,.3,1.3),opacity .2s;touch-action:manipulation}
+.cbc .pcard{width:100%;height:auto;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.cbhand.live .cbc:not(.dim):active{transform:translateY(-4px)}
+.cbc.sel{transform:translateY(-12px)}.cbc.sel .pcard{box-shadow:0 0 0 3px var(--leaf),0 10px 18px rgba(0,0,0,.25)}
+.cbc.dim{opacity:.45}.cbc.going{transform:translateY(-60px) scale(.8);opacity:0}
+.cbactions{display:flex;justify-content:center;margin:14px 0 4px}
+.cbactions .primary{min-height:50px;padding:0 22px;border:0;border-radius:14px;background:var(--leaf);color:var(--onleaf);font-weight:700;font-size:16px}
+.cbactions .primary:disabled{opacity:.45}
+.cbactions.two{flex-direction:column;align-items:center;gap:8px}.cbactions .soft{min-height:48px;padding:0 18px;border:1.5px solid var(--soft);border-radius:14px;background:none;color:var(--ink);font-weight:600}
+.cbwin{margin:14px 0 0;text-align:center;font:600 40px/1.05 "Cormorant Garamond",Georgia,serif;animation:say .6s ease-out both}.cbwin.mine{color:var(--print)}.cbwin.theirs{color:var(--gold)}
+.cbgg{text-align:center;color:var(--mute);font-size:14px;margin:0 0 6px}
+.cbshow{margin-top:8px}
+.cbpart{margin:10px 0 0;padding:12px;border-radius:14px;background:var(--bg)}.cbpart h2{margin:0 0 8px;font:600 20px/1.2 "Cormorant Garamond",Georgia,serif;display:flex;justify-content:space-between}.cbpart h2 b{font:700 22px Inter,system-ui,sans-serif;color:var(--print)}
+.cbpart.uncounted{opacity:.6}
+.cbrow{display:flex;align-items:center;gap:4px}.cbplus{color:var(--mute);margin:0 2px}
+.cbrow .cbimg{transition:transform .2s}.cbrow .cbimg.lit{transform:translateY(-6px)}.cbrow .cbimg.lit .pcard{box-shadow:0 0 0 2.5px var(--gold)}
+.cbimg.starter .pcard{box-shadow:0 0 0 2px #E2C27A}
+.cbrec{margin:8px 0 0;padding-left:20px}.cbitem{animation:say .4s ease-out both}.cbitem .link{display:inline;margin:0;padding:6px 0;min-height:0;font-weight:600;color:var(--ink);text-decoration:none;text-align:left}
+.cbitem.on .link{color:var(--leaf);text-decoration:underline}
+@keyframes say{from{opacity:0;transform:translateX(-6px)}}
+.cbnote{font-size:13px;color:var(--mute);margin:6px 0 0}
+.cblog{margin-top:12px;padding:10px 12px;background:var(--bg)}.cblog ol{margin:8px 0 0;padding-left:20px;font-size:14px}.cblog li{margin:3px 0}
+.cbwins{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.cbwins>div{padding:10px;border-radius:12px;background:var(--bg);text-align:center}.cbwins b{display:block;font:700 30px/1.1 Inter,system-ui,sans-serif}.cbwins span{font-size:13px;color:var(--mute)}
+.cbwins .mine b{color:var(--print)}.cbwins .theirs b{color:var(--gold)}
+.cbbest{font-size:14px;color:var(--mute);margin:10px 0 0}
+.cbtab{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}.cbtab caption{text-align:left;color:var(--mute);margin-bottom:4px}.cbtab th,.cbtab td{padding:5px 4px;border-bottom:1px solid var(--soft);text-align:left}
+.cbgames{margin:10px 0 0;padding-left:22px;font-size:14px}
+.cbrules{padding-left:20px;margin:10px 0 0}.cbrules li{margin:0 0 8px}
+@media(prefers-reduced-motion:reduce){.cbboard .halo,.cbpop,.cbripple,.cbpile.fresh,.cbitem,.cbpres.here::before{animation:none}.cbc{transition:none}}
+
 
 .tabs{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;margin:10px -20px 4px;padding:2px 20px 6px;-webkit-overflow-scrolling:touch}.tabs::-webkit-scrollbar{display:none}.tabs .tab{flex:none;scroll-snap-align:start}.tabsep{flex:none;width:1px;align-self:stretch;margin:6px 2px;background:var(--soft)}
 .tab{min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--leaf);background:transparent;color:var(--leaf);font-weight:700}
@@ -287,7 +355,7 @@ body.hasbar #toast{bottom:calc(82px + env(safe-area-inset-bottom))}
     <img src="/fern.svg" alt="" width="52" height="52">
     <div><h1>Our days</h1><p class="by">An Ousios keepsake</p></div>
   </div>
-  <button class="cubebtn" id="cubeBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="M4 7.4l8 4.6 8-4.6M12 12v9.2"/><path id="cubeLit" d="M12 2.8l8 4.6-8 4.6-8-4.6z"/></svg><span id="cubeName">The day</span><span class="vh">: see all six faces</span></button>
+  <button class="cubebtn" id="cubeBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="M4 7.4l8 4.6 8-4.6M12 12v9.2"/><path id="cubeLit" d="M12 2.8l8 4.6-8 4.6-8-4.6z"/></svg><span id="cubeName">The day</span><span class="vh">: see all seven faces</span></button>
   <p id="dayline">Ninety-nine days, one line each. Together it makes an X.</p>
   <p id="next" hidden></p>
   <p id="sync" hidden></p>
@@ -427,6 +495,27 @@ body.hasbar #toast{bottom:calc(82px + env(safe-area-inset-bottom))}
           <div id="letters"></div>
         </section>
       </section>
+    <section class="face" id="face-play" data-face="play" hidden aria-label="Play" tabindex="-1">
+        <section class="card cbcard" id="cbCard">
+          <div class="cbtop"><p class="eyebrow">Cribbage, together or apart</p><button class="cbsound" id="cbSound" aria-pressed="true">Sound on</button></div>
+          <div class="cbscore" id="cbScore"></div>
+          <div class="cbboard" id="cbBoard"></div>
+          <p class="cbpres" id="cbPres" aria-live="polite"></p>
+          <div class="cbmain" id="cbMain"><p class="cbstatus">Setting out the board…</p></div>
+        </section>
+        <details class="card cbmore" id="cbScorecard"><summary>Scorecard</summary><div id="cbTally"></div></details>
+        <details class="card cbmore"><summary>How cribbage plays</summary>
+          <ol class="cbrules">
+            <li><b>The deal.</b> Six cards each. Each of you sends two face down to the crib, which counts for whoever dealt. The deal takes turns.</li>
+            <li><b>The starter.</b> Then a card is cut and turned up. If it is a jack, the dealer pegs two "for his heels".</li>
+            <li><b>The play.</b> Starting with the one who didn't deal, take turns laying a card and saying the running count, which can't pass 31. Peg 2 for making 15 or 31, 2 for a pair (6 for three of a kind, 12 for four), and the length of a run of three or more in the last cards played, in any order. Can't fit a card? The app says "go" for you; the other plays on, and whoever lays the last card under 31 pegs one. Then the count starts again.</li>
+            <li><b>The show.</b> Each hand is counted with the starter: the one who didn't deal first, then the dealer, then the crib. 2 for every combination making 15, 2 for each pair, the length of each run, 4 for a flush in the hand (5 with the starter; the crib needs all five), and 1 for the jack of the starter's suit, "his nob".</li>
+            <li><b>The game.</b> First to 121 wins, the moment the peg gets there. Finishing with the other under 91 is a skunk; under 61, a double skunk.</li>
+          </ol>
+          <p class="basis">The table waits for you both. Play live, or make a move whenever you open it; the other phone sees it within a few seconds while it's open, and the Play button wears a dot when it's your move. Each phone is only sent its own cards. You both share one calendar code, though, so the app keeps an honest game honest but can't stop someone who tries to peek.</p>
+          <button class="link" id="cbOver">Start a new game</button>
+        </details>
+      </section>
     <section class="face" id="face-sky" data-face="sky" hidden aria-label="The sky" tabindex="-1">
         <section class="card" id="skyCard" hidden>
           <span class="chip" id="skyWhen">The sky tonight</span>
@@ -513,8 +602,8 @@ body.hasbar #toast{bottom:calc(82px + env(safe-area-inset-bottom))}
   <p><a href="https://github.com/NoemaKH/our-days">Open source on GitHub</a></p>
 </footer>
 <div id="glow" aria-hidden="true"></div>
-<nav class="facebar" id="facebar" aria-label="Faces of the cube" hidden><button data-go="day" aria-label="Day"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg><span>Day</span><i class="dot" hidden></i></button><button data-go="calendar" aria-label="Calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4M8.5 13l3 3M11.5 13l-3 3"/></svg><span>Calendar</span><i class="dot" hidden></i></button><button data-go="together" aria-label="Together"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20c-5.2-3.9-8-6.6-8-9.7C4 7.9 5.8 6 8 6c1.6 0 2.9.9 4 2.3C13.1 6.9 14.4 6 16 6c2.2 0 4 1.9 4 4.3 0 3.1-2.8 5.8-8 9.7z"/></svg><span>Together</span><i class="dot" hidden></i></button><button data-go="sky" aria-label="Sky"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.2A7.8 7.8 0 1 1 9.8 4.5a6.2 6.2 0 0 0 9.7 9.7z"/></svg><span>Sky</span><i class="dot" hidden></i></button><button data-go="charts" aria-label="Charts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/></svg><span>Charts</span><i class="dot" hidden></i></button><button data-go="base" aria-label="Keepsake"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10.5a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3z"/><path d="M5 16.5a3 3 0 0 1 3-3h10.5M9 8.5h6"/></svg><span>Keepsake</span><i class="dot" hidden></i></button></nav>
-<div id="overview" class="overview" role="dialog" aria-modal="true" aria-label="All six faces" hidden><div class="ovwrap"><p class="ovh">Our days, all six faces</p><div class="ovgrid"><button class="ovcard" data-go="day"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg><b>Day</b><span class="ovsum" data-sum="day"></span></button><button class="ovcard" data-go="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4M8.5 13l3 3M11.5 13l-3 3"/></svg><b>Calendar</b><span class="ovsum" data-sum="calendar"></span></button><button class="ovcard" data-go="together"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20c-5.2-3.9-8-6.6-8-9.7C4 7.9 5.8 6 8 6c1.6 0 2.9.9 4 2.3C13.1 6.9 14.4 6 16 6c2.2 0 4 1.9 4 4.3 0 3.1-2.8 5.8-8 9.7z"/></svg><b>Together</b><span class="ovsum" data-sum="together"></span></button><button class="ovcard" data-go="sky"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.2A7.8 7.8 0 1 1 9.8 4.5a6.2 6.2 0 0 0 9.7 9.7z"/></svg><b>Sky</b><span class="ovsum" data-sum="sky"></span></button><button class="ovcard" data-go="charts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/></svg><b>Charts</b><span class="ovsum" data-sum="charts"></span></button><button class="ovcard" data-go="base"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10.5a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3z"/><path d="M5 16.5a3 3 0 0 1 3-3h10.5M9 8.5h6"/></svg><b>Keepsake & settings</b><span class="ovsum" data-sum="base"></span></button></div><button class="link" id="ovClose">Close</button></div></div>
+<nav class="facebar" id="facebar" aria-label="Faces of the cube" hidden><button data-go="day" aria-label="Day"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg><span>Day</span><i class="dot" hidden></i></button><button data-go="calendar" aria-label="Calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4M8.5 13l3 3M11.5 13l-3 3"/></svg><span>Calendar</span><i class="dot" hidden></i></button><button data-go="together" aria-label="Together"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20c-5.2-3.9-8-6.6-8-9.7C4 7.9 5.8 6 8 6c1.6 0 2.9.9 4 2.3C13.1 6.9 14.4 6 16 6c2.2 0 4 1.9 4 4.3 0 3.1-2.8 5.8-8 9.7z"/></svg><span>Together</span><i class="dot" hidden></i></button><button data-go="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.4" y="5.2" width="10" height="14" rx="2" transform="rotate(-10 8.4 12.2)"/><rect x="10.6" y="4.6" width="10" height="14" rx="2" transform="rotate(9 15.6 11.6)"/><path d="M15.4 9.4l1.5 2.2-1.9 1.8-1.5-2.2z"/></svg><span>Play</span><i class="dot" hidden></i></button><button data-go="sky" aria-label="Sky"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.2A7.8 7.8 0 1 1 9.8 4.5a6.2 6.2 0 0 0 9.7 9.7z"/></svg><span>Sky</span><i class="dot" hidden></i></button><button data-go="charts" aria-label="Charts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/></svg><span>Charts</span><i class="dot" hidden></i></button><button data-go="base" aria-label="Keepsake"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10.5a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3z"/><path d="M5 16.5a3 3 0 0 1 3-3h10.5M9 8.5h6"/></svg><span>Keepsake</span><i class="dot" hidden></i></button></nav>
+<div id="overview" class="overview" role="dialog" aria-modal="true" aria-label="All seven faces" hidden><div class="ovwrap"><p class="ovh">Our days, all seven faces</p><div class="ovgrid"><button class="ovcard" data-go="day"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg><b>Day</b><span class="ovsum" data-sum="day"></span></button><button class="ovcard" data-go="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4M8.5 13l3 3M11.5 13l-3 3"/></svg><b>Calendar</b><span class="ovsum" data-sum="calendar"></span></button><button class="ovcard" data-go="together"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20c-5.2-3.9-8-6.6-8-9.7C4 7.9 5.8 6 8 6c1.6 0 2.9.9 4 2.3C13.1 6.9 14.4 6 16 6c2.2 0 4 1.9 4 4.3 0 3.1-2.8 5.8-8 9.7z"/></svg><b>Together</b><span class="ovsum" data-sum="together"></span></button><button class="ovcard" data-go="play"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.4" y="5.2" width="10" height="14" rx="2" transform="rotate(-10 8.4 12.2)"/><rect x="10.6" y="4.6" width="10" height="14" rx="2" transform="rotate(9 15.6 11.6)"/><path d="M15.4 9.4l1.5 2.2-1.9 1.8-1.5-2.2z"/></svg><b>Play</b><span class="ovsum" data-sum="play"></span></button><button class="ovcard" data-go="sky"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.2A7.8 7.8 0 1 1 9.8 4.5a6.2 6.2 0 0 0 9.7 9.7z"/></svg><b>Sky</b><span class="ovsum" data-sum="sky"></span></button><button class="ovcard" data-go="charts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/></svg><b>Charts</b><span class="ovsum" data-sum="charts"></span></button><button class="ovcard" data-go="base"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10.5a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3z"/><path d="M5 16.5a3 3 0 0 1 3-3h10.5M9 8.5h6"/></svg><b>Keepsake & settings</b><span class="ovsum" data-sum="base"></span></button></div><button class="link" id="ovClose">Close</button></div></div>
 <div id="toast" role="status"></div>
 <script src="/days.js"></script>
 <script src="/vendor/astronomy.min.js"></script>

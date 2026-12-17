@@ -1,9 +1,16 @@
 // One endpoint for everything. The couple code is a bearer secret: it travels in the
 // x-couple header (never a query string, so it stays out of request logs) and only its
 // SHA-256 hash is stored.
-import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark, putTouch, getLetter, putLetter, hold, putThanks } from '../lib/store.js';
+import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark, putTouch, getLetter, putLetter, hold, putThanks, getGame, putGame, seeGame } from '../lib/store.js';
+import crypto from 'node:crypto';
+import * as CRIB from '../public/crib.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/, MD = /^\d{2}-\d{2}$/, PATH = /^(\d{1,3},\d{1,3} ?){2,40}$/, CODE = /^[A-Za-z0-9_-]{32}$/;
+const rng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
+const W = (w) => (w === 'a' || w === 'b' ? w : '');
+// a short summary of the game for the main state (the widget and the face bar's dot use it)
+const brief = (g) => (g ? { v: g.v, phase: g.state.phase, needs: CRIB.needs(g.state), pegs: { a: g.state.pegs.a[0], b: g.state.pegs.b[0] }, winner: g.state.winner, at: g.state.at } : null);
+const gameOut = (g, who, extra = {}) => ({ game: g ? CRIB.view(g.state, who) : null, v: g ? g.v : 0, seen: g ? g.seen : { a: 0, b: 0 }, now: Date.now(), ...extra });
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 export function cleanSettings(s) {
@@ -70,11 +77,18 @@ export default async function handler(req, res) {
     const code = req.headers['x-couple'];
     if (typeof code !== 'string' || !CODE.test(code)) return res.status(401).json({ error: 'missing code' });
     const id = hashCode(code);
+    if (req.method === 'GET' && req.headers['x-part'] === 'game') {
+      const who = W(req.headers['x-who']), g = await getGame(id);
+      if (g === undefined) return res.status(404).json({ error: 'not found' });
+      // "here now" for the other player: refreshed at most every 8 seconds
+      if (g && who && Date.now() - (g.seen[who] || 0) > 8000) { g.seen[who] = Date.now(); await seeGame(id, who, g.seen[who]); }
+      return res.status(200).json(gameOut(g, who));
+    }
     if (req.method === 'GET') {
       const c = await getCouple(id);
       if (!c) return res.status(404).json({ error: 'not found' });
       const touches = {}, kinds = {}; for (const t of c.touches || []) { touches[t.who] = Number(t.at) || 0; kinds[t.who] = t.kind || 'beat'; }
-      return res.status(200).json({ settings: c.settings, marks: c.marks, touches, touchKinds: kinds, thanks: c.thanks || [], letters: shapeLetters(c.letters), shared: hasDb, now: Date.now() });
+      return res.status(200).json({ settings: c.settings, marks: c.marks, touches, touchKinds: kinds, thanks: c.thanks || [], letters: shapeLetters(c.letters), game: brief(await getGame(id)), shared: hasDb, now: Date.now() });
     }
     if (req.method !== 'POST' || !req.body) return res.status(405).json({ error: 'method' });
     const a = req.body.action;
@@ -113,6 +127,31 @@ export default async function handler(req, res) {
       const old = await getLetter(id, l.who, l.opens);
       if (old && Date.now() >= opensAt(l.opens, Number(old.tz) || 0)) return res.status(409).json({ error: 'already opened' });
       return (await putLetter(id, l)) ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'not found' });
+    }
+    if (a === 'game') {
+      const who = W(req.body.who), m = req.body.move || {}, v = Math.floor(+req.body.v) || 0;
+      if (!who) return res.status(400).json({ error: 'bad game move' });
+      const g = await getGame(id);
+      if (g === undefined) return res.status(404).json({ error: 'not found' });
+      if ((g ? g.v : 0) !== v) return res.status(409).json(gameOut(g, who, { error: 'moved on' }));
+      let next;
+      try {
+        if (m.type === 'new') {
+          // a fresh game when there is none or the last one is over; starting over mid-game needs m.over
+          if (g && g.state.phase !== 'done' && !m.over) return res.status(409).json(gameOut(g, who, { error: 'game in progress' }));
+          next = CRIB.rematch(g && g.state.phase === 'done' ? g.state : g ? { ...g.state, winner: null } : null, rng);
+        } else {
+          if (!g) return res.status(400).json(gameOut(g, who, { error: 'No game yet.' }));
+          next = CRIB.apply(g.state, who, m, rng);
+        }
+      } catch (e) {
+        if (e instanceof CRIB.MoveError) return res.status(400).json(gameOut(g, who, { error: e.message }));
+        throw e;
+      }
+      const nv = await putGame(id, next, v);
+      if (!nv) return res.status(409).json(gameOut(await getGame(id), who, { error: 'moved on' }));
+      const seen = g ? g.seen : { a: 0, b: 0 }; seen[who] = Date.now(); await seeGame(id, who, seen[who]);
+      return res.status(200).json(gameOut({ state: next, v: nv, seen }, who));
     }
     return res.status(400).json({ error: 'unknown action' });
   } catch (e) {

@@ -93,7 +93,7 @@ R.addDevice=!F('#join').hidden&&/Add this device/.test(F('#joinTitle').textConte
 F('#joinYes').click();for(let i=0;i<30&&F('#app').hidden;i++)await wait(100);await wait(300);
 R.freshOpened=!F('#app').hidden&&JSON.parse(localStorage.getItem('ourdays.couple')||'{}').who==='a';fr.remove();if(saved)localStorage.setItem('ourdays.couple',saved);}
 {let got=null;const cw=navigator.clipboard&&navigator.clipboard.write;try{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{write:async(items)=>{got=await (await items[0].getType('text/plain')).text();},writeText:async(t)=>{got=t;}}});}catch(e){}
-$('#copyWidget').click();for(let i=0;i<30&&got===null;i++)await wait(100);await wait(100);R.widgetCopied=!!got&&got.includes('Scriptable')&&got.includes('await main();')&&/Copied/.test($('#toast').textContent);}
+$('#copyWidget').click();for(let i=0;i<150&&!(got!==null&&/Copied/.test($('#toast').textContent));i++)await wait(100);R.widgetCopied=!!got&&got.includes('Scriptable')&&got.includes('await main();')&&/Copied/.test($('#toast').textContent);}
 R.pageWide=document.documentElement.scrollWidth>document.documentElement.clientWidth;R.vw=innerWidth;
 ${process.env.FULLPRINT ? "$('#print').classList.remove('live');document.querySelectorAll('#print .pin').forEach(p=>p.classList.add('on'));$('#wash').setAttribute('opacity','0');document.querySelector('.printcard').scrollIntoView();" : ''}
 ${process.env.AXE ? "await new Promise(r=>{const sc=document.createElement('script');sc.src='/__axe.js';sc.onload=r;document.head.append(sc);});R.axe={};for(const f of ['day','calendar','together','sky','charts','base']){$('#facebar [data-go=\"'+f+'\"]').click();await wait(800);document.querySelectorAll('.deep details').forEach(d=>d.open=true);const res=await axe.run(document,{resultTypes:['violations']});R.axe[f]=res.violations.map(v=>v.id+'/'+v.impact+'/'+v.nodes.length+' '+v.nodes.slice(0,2).map(n=>n.target.join(' ')).join(' ; '));}" : ''}
@@ -132,7 +132,7 @@ const checks = [
   [R.sky && /The sky tonight/.test(R.skyWhen || '') && /moon|quarter|crescent|gibbous/i.test(R.moonName || '') && /% lit · Moon in /.test(R.moonSub || '') && /^Moon in /.test(R.transit1 || '') && R.moonPath > 50, 'sky card shows the moon, its sign and transits'],
   [R.mq >= 1, 'new or full moon marked on the calendar'],
   [R.calShown && !R.pinBeforeTurn, 'turning to the calendar face; the leaflet waits until you can see it develop'],
-  [R.skyFace && R.ovCards === 6 && R.ovSums === 6 && R.ovCur === 'sky' && R.chartsFace && R.backDay, 'cube: bar turns faces, overview shows six live cards, one face at a time'],
+  [R.skyFace && R.ovCards === 7 && R.ovSums === 7 && R.ovCur === 'sky' && R.chartsFace && R.backDay, 'cube: bar turns faces, overview shows seven live cards, one face at a time'],
   [R.seal && R.reveal && R.sealGone, "today's words unfold from a seal"],
   [!R.inkDef && R.padFilter === 'none' && R.gridFilter === 'none', 'every stroke is drawn crisp, with no SVG filter (iOS rasterises filters at low resolution)'],
   [R.gridFilter === 'none', 'calendar cells draw crisp lines, without the ink filter'],

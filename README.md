@@ -21,13 +21,14 @@ Birthdays and an anniversary get their own quote, prompt and media. Your partner
 | Classic text | A primary text: scripture, sutra, tantra, philosophy, poetry. Cited by work and, where known, verse. |
 | Belief tradition | A system cited from its own founding texts (Theosophy and the Akashic records, the chakra system, qi, Reiki). Offered as a lens, not as established fact. |
 
-## The six faces
+## The seven faces
 
 The app is a cube. Swipe left or right to turn the ring of four, or use the bar along the bottom; tap the cube in the header to see all six.
 
 - **The day:** the day's quote (sealed until opened), a journal prompt, a piece of media, the drawing pad, your reflection and one line of appreciation.
 - **Our calendar:** the 99 days, progress, and a fern print that develops one leaflet for each day you both cross off.
 - **Together:** a heartbeat to send, a circle to hold and breathe together (both phones on one 10-second cycle), and sealed letters that open on a chosen day.
+- **Play:** two-player cribbage to 121, live or one move at a time. The board is a whirlpool that is also a galaxy: each of you has an arm, and the 121st hole is the moon at its centre. The deck is drawn in a woodblock (ukiyo-e) manner with spirits of the northern wood: spruce, camellia, maple and a fairy ring for the suits, and a fox (Kitsune), a crane (Tsuru) and an elk (Elg) for the court. The server deals and checks every move. While the face is open each phone looks for the other's move every few seconds; away from it, the Play button shows a dot (and the widget a line) when it's your move. The show is counted aloud the traditional way, and a scorecard keeps every hand and game. All the art is original and drawn in code (`public/crib-art.js`); the rules are in `public/crib.js`.
 - **The sky:** the Moon's phase, planets to look for, eclipses, and transits (labelled as a belief tradition).
 - **Our charts:** a birth chart for each of you with an in-depth reading (sect, chart ruler, elements, each planet's sign, house, dignity and aspects), annual profection years, both charts together (Ptolemy's luminary test, aspects, house overlays), a midpoint composite and a Davison relationship chart. Each claim is cited to the tradition's own texts (Ptolemy, Valens, Lilly, Hand, Davison), and the page also summarises what controlled studies have found (Carlson 1985; Ertel 2009; Dean and Kelly 2003). Belief tradition, not fact.
 - **Keepsake and settings:** a printable book of your days, sharing links, dates and birth details.
@@ -41,7 +42,7 @@ The app is a cube. Swipe left or right to turn the ring of four, or use the bar 
 ## How it works
 
 - **No accounts.** Creating a calendar makes a random 32-character code. The creator gets an invite link (`/#join-<code>`) to send their partner. Anyone holding that link can join as the partner, so it is sent to one person only.
-- **What is stored:** the two first names you enter, day one, the month and day of birthdays and an anniversary, optional birth details for the charts (date, time, and a place rounded to about a kilometre), each stroke you draw (up to 40 points) and how long it took, reflections, appreciations, sealed letters (the server returns a letter's text to nobody, the writer included, before its day), and the time of the last heartbeat. Only a SHA-256 hash of the code is stored, and the code travels in a request header, never in a URL query.
+- **What is stored:** the two first names you enter, day one, the month and day of birthdays and an anniversary, optional birth details for the charts (date, time, and a place rounded to about a kilometre), each stroke you draw (up to 40 points) and how long it took, reflections, appreciations, sealed letters (the server returns a letter's text to nobody, the writer included, before its day), the time of the last heartbeat, and the current cribbage game with your record. Each phone is sent only its own cards, but both phones hold the same code, so this keeps an honest game honest rather than locking anyone out. Only a SHA-256 hash of the code is stored, and the code travels in a request header, never in a URL query.
 - **Where:** Postgres (Neon). Without a database the app still works, saving to one phone only.
 - **Front end:** plain HTML, CSS and JavaScript in `public/`. No framework and no build step for the app itself.
 
@@ -56,8 +57,9 @@ The app is a cube. Swipe left or right to turn the ring of four, or use the bar 
 ```sh
 npm install
 npm run dev        # http://127.0.0.1:5178, in-memory store, nothing kept
-npm test           # API checks
+npm test           # API, sky, widget and cribbage-rules checks
 node scripts/e2e.js   # two-partner browser test in headless Chrome (FRAME=360 for phone width)
+node scripts/e2e-crib.js   # a cribbage game in headless Chrome: one phone on screen, the other through the API (AXE=path/to/axe.min.js adds an accessibility run)
 ```
 
 ## Change the content

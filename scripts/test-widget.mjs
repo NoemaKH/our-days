@@ -71,6 +71,15 @@ r = await run({ family: 'large' });
 const pr = r.texts.find((t) => t === D[4].p.text.replace(/\{them\}/g, 'Ada'));
 ok(!!pr && !r.texts.some((t) => t.includes('{them}')), "large on Ben's phone: the day's prompt names Ada");
 
+// a game where it's Ben's move (both still to discard): his widget says so; nothing is added once he has moved
+await post({ action: 'game', who: 'a', v: 0, move: { type: 'new' } });
+r = await run({ family: 'small' });
+ok(r.texts.some((t) => /Crossed off together\. Your move in cribbage\./.test(t)), "a cribbage move waiting: Ben's widget adds a line");
+{ const g = await (await fetch(`${BASE}/api/couple`, { headers: { 'x-couple': code, 'x-part': 'game', 'x-who': 'b' } })).json();
+  await post({ action: 'game', who: 'b', v: g.v, move: { type: 'discard', cards: g.game.hands.b.slice(0, 2) } }); }
+r = await run({ family: 'small' });
+ok(r.texts.includes('Crossed off together.'), 'after his move, the line goes away');
+
 for (const f of ['accessoryRectangular', 'accessoryInline', 'accessoryCircular']) {
   r = await run({ family: f });
   ok(r.texts.some((t) => /Day 5|^5$/.test(t)), `Lock Screen ${f}: shows the day`);

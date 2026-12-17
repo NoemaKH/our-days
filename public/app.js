@@ -60,6 +60,13 @@ function absorb(state) {
   if (document.activeElement === $('#thanksIn') && thanks[sel] && thanks[sel][me()]) (nt[sel] ??= {})[me()] = thanks[sel][me()];
   thanks = nt;
   letters = Array.isArray(state.letters) ? state.letters.filter((l) => l && okKey(l.opens) && (l.who === 'a' || l.who === 'b')) : [];
+  const gb = state.game && typeof state.game === 'object' ? state.game : null;
+  if (gb && gb.v !== gameBriefV) {
+    const nudge = gameBriefV >= 0 && gb.needs && gb.needs[me()] && typeof face !== 'undefined' && face !== 'play';
+    gameBrief = gb; gameBriefV = gb.v;
+    if (nudge) setTimeout(() => toast(`Your move in cribbage. ${nm(them())} is waiting at the table.`), 300);
+    if (typeof face !== 'undefined' && face === 'play' && gb.v !== PLAY.v) gameGet().then((j) => takeGame(j)).catch(() => {});
+  } else if (!gb) { gameBrief = null; gameBriefV = 0; }
 }
 async function load() {
   if (couple.local) { const l = store.get(LS_LOCAL) || {}; settings = l.settings; marks = l.marks || {}; shared = false; return; }
@@ -987,8 +994,366 @@ function buildSettings(o) {
   for (const d of dates) if (d.kind === 'birthday' && births[d.who]) births[d.who].date = births[d.who].date.slice(0, 5) + d.md;
   return { start: o.start, names: { [o.meW]: o.nMe.trim().slice(0, 40), [o.themW]: o.nThem.trim().slice(0, 40) }, dates, births };
 }
+// ---------- cribbage: the Play face ----------
+// The server deals and decides every move; this phone shows the table, sends your move, and
+// polls every few seconds while the face is open so the two of you can play live. Away from
+// the face, the main refresh carries a one-line summary (whose move it is) for the dot and toast.
+const LS_CRIB = 'ourdays.crib';
+const escH = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+let gameBrief = null, gameBriefV = -1;
+const PLAY = { C: null, A: null, geo: null, g: null, v: -1, seen: { a: 0, b: 0 }, skew: 0, sel: [], busy: false, pollT: null, pegsShown: null, boardFor: '', anim: {}, showSeen: 0, loaded: false };
+async function playLibs() {
+  if (PLAY.C) return;
+  const [C, A] = await Promise.all([import('./crib.js'), import('./crib-art.js')]);
+  PLAY.C = C; PLAY.A = A; PLAY.geo = A.boardGeometry();
+}
+const cribStore = () => { const all = store.get(LS_CRIB) || {}; return (couple && all[couple.code]) || {}; };
+const cribSave = (o) => { if (!couple) return; const all = store.get(LS_CRIB) || {}; all[couple.code] = Object.assign({}, all[couple.code] || {}, o); store.set(LS_CRIB, all); };
+const who2 = (w) => (w === me() ? 'You' : escH(nm(w)));
+const whose = (w) => (w === me() ? 'your' : escH(nm(w)) + '\'s');
+
+async function gameGet() {
+  const r = await fetch('/api/couple', { cache: 'no-store', headers: { 'x-couple': couple.code, 'x-part': 'game', 'x-who': me() } });
+  if (!r.ok) { const e = new Error('game ' + r.status); e.status = r.status; throw e; }
+  return r.json();
+}
+async function gamePost(move) {
+  const r = await fetch('/api/couple', { method: 'POST', headers: { 'content-type': 'application/json', 'x-couple': couple.code }, body: JSON.stringify({ action: 'game', who: me(), move, v: PLAY.v }) });
+  let j = null; try { j = await r.json(); } catch (e) {}
+  return { status: r.status, j };
+}
+
+// take a game state from the server; redraw only when it moved on
+function takeGame(j, force) {
+  if (!j || !('game' in j)) return;
+  PLAY.seen = j.seen || PLAY.seen; PLAY.skew = Date.now() - (j.now || Date.now());
+  const moved = j.v !== PLAY.v; PLAY.loaded = true;
+  if (moved || force) {
+    PLAY.g = j.game; PLAY.v = j.v;
+    PLAY.sel = PLAY.sel.filter((c) => PLAY.g && Array.isArray(PLAY.g.hands[me()]) && PLAY.g.hands[me()].includes(c));
+    gameBrief = PLAY.g ? { v: j.v, phase: PLAY.g.phase, needs: PLAY.C.needs(PLAY.g), pegs: { a: PLAY.g.pegs.a[0], b: PLAY.g.pegs.b[0] }, winner: PLAY.g.winner } : null; gameBriefV = j.v;
+    renderPlay();
+    if (typeof renderDots === 'function') renderDots();
+  }
+  renderPresence();
+}
+
+async function openPlay() {
+  if (!couple || couple.local) { renderPlayOffline(); return; }
+  try { await playLibs(); } catch (e) { $('#cbMain').innerHTML = '<p class="cbstatus">The game couldn\'t load. Check your connection and turn back to this face.</p>'; return; }
+  buildBoard();
+  try { takeGame(await gameGet(), true); } catch (e) { if (!PLAY.loaded) $('#cbMain').innerHTML = '<p class="cbstatus">Can\'t reach the table right now. It will try again in a moment.</p>'; }
+  playPoll(true);
+}
+function playPoll(on) {
+  clearInterval(PLAY.pollT); PLAY.pollT = null;
+  if (on) PLAY.pollT = setInterval(async () => {
+    if (document.hidden || face !== 'play' || PLAY.busy) return;
+    try { takeGame(await gameGet()); } catch (e) {}
+  }, 2500);
+}
+function renderPlayOffline() {
+  $('#cbMain').innerHTML = '<p class="cbstatus">Cribbage needs the shared calendar, so both phones can see the table. This calendar is saved on this phone only.</p>';
+}
+
+// ---------- the board and its pegs ----------
+const pegCol = (w) => (w === me() ? 'mine' : 'theirs');
+function buildBoard() {
+  if (PLAY.boardFor === me() || !PLAY.A) return;
+  const A = PLAY.A; PLAY.boardFor = me();
+  $('#cbBoard').innerHTML = A.boardSVG(PLAY.geo, { a: me() === 'a' ? A.P.mine : A.P.theirs, b: me() === 'b' ? A.P.mine : A.P.theirs });
+  PLAY.pegsShown = null;
+}
+// a point along a lane at a fractional hole (121 is the moon)
+function lanePos(w, x) {
+  const geo = PLAY.geo; x = Math.max(0, Math.min(121, x));
+  if (x > 120) { const [x0, y0] = geo.hole(w, 120), f = x - 120; return [x0 + (geo.C - x0) * f, y0 + (geo.C - y0) * f]; }
+  const arm = w === 'a' ? geo.A : geo.B, k = Math.floor(x), f = x - k;
+  return arm.at(arm.dist(k) + (arm.dist(Math.min(120, k + 1)) - arm.dist(k)) * f);
+}
+function drawPegs(pegs, moving) {
+  const g = document.querySelector('#cbBoard .pegs'); if (!g) return;
+  let h = '';
+  for (const w of [them(), me()]) {
+    const [front, back] = pegs[w], col = pegCol(w);
+    const [bx, by] = lanePos(w, back), fx = moving && moving[w] != null ? moving[w] : front, [x, y] = lanePos(w, fx);
+    h += `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="4.2" fill="url(#peg-${col})" stroke="#0B1630" stroke-width="1" opacity=".75"/>`;
+    h += `<circle class="halo" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="12" fill="url(#peg-halo)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5.6" fill="url(#peg-${col})" stroke="#0B1630" stroke-width="1.2"/>`;
+  }
+  g.innerHTML = h;
+}
+// move each front peg hole by hole to its new place, then say how many it earned
+function movePegs(to) {
+  const from = PLAY.pegsShown || cribStore().pegs || to;
+  PLAY.pegsShown = JSON.parse(JSON.stringify(to)); cribSave({ pegs: PLAY.pegsShown });
+  const gains = {}; for (const w of 'ab') gains[w] = to[w][0] - from[w][0];
+  const moving = Object.keys(gains).filter((w) => gains[w] > 0);
+  if (!moving.length || calm.matches || document.hidden || face !== 'play') { drawPegs(to); return; }
+  const t0 = performance.now(), dur = Math.min(1600, 260 + 60 * Math.max(...moving.map((w) => gains[w])));
+  const id = (PLAY.anim.id || 0) + 1; PLAY.anim.id = id;
+  const step = () => {
+    if (PLAY.anim.id !== id) return;
+    const f = Math.min(1, (performance.now() - t0) / dur), e = 1 - Math.pow(1 - f, 3), pos = {};
+    for (const w of moving) pos[w] = from[w][0] + gains[w] * e;
+    drawPegs(to, f < 1 ? pos : null);
+    if (f < 1) requestAnimationFrame(step); else land();
+  };
+  const land = () => {
+    if (PLAY.anim.landed === id) return; PLAY.anim.landed = id; drawPegs(to);
+    for (const w of moving) popScore(w, gains[w], to[w][0]);
+    tock(Math.max(...moving.map((w) => gains[w])) >= 6 ? 'chime' : 'tock');
+  };
+  requestAnimationFrame(step);
+  setTimeout(() => { PLAY.anim.id === id && (PLAY.anim.id = id + 0.5); land(); }, dur + 80); // lands even where frames don't run
+}
+function popScore(w, n, at) {
+  const g = document.querySelector('#cbBoard .pegs'); if (!g) return;
+  const [x, y] = lanePos(w, at);
+  g.insertAdjacentHTML('beforeend', `<text class="cbpop ${pegCol(w)}" x="${x.toFixed(1)}" y="${(y - 12).toFixed(1)}" text-anchor="middle">+${n}</text><circle class="cbripple ${pegCol(w)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6"/>`);
+}
+
+// a soft woodblock knock when pegs land; a higher chime for a big score. Off with one tap.
+let actx = null;
+function tock(kind) {
+  if (cribStore().mute && kind !== 'warm') return;
+  try {
+    if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; actx = new AC(); }
+    if (navigator.audioSession) { try { navigator.audioSession.type = 'ambient'; } catch (e) {} }
+    if (actx.state === 'suspended') actx.resume();
+    if (kind === 'warm') return;
+    const t = actx.currentTime, chime = kind === 'chime', notes = chime ? [1046, 1318, 1568] : [760];
+    notes.forEach((f0, i) => {
+      const o = actx.createOscillator(), gn = actx.createGain(), s = t + i * 0.09;
+      o.type = chime ? 'sine' : 'triangle'; o.frequency.setValueAtTime(f0, s); if (!chime) o.frequency.exponentialRampToValueAtTime(380, s + 0.08);
+      gn.gain.setValueAtTime(0.0001, s); gn.gain.exponentialRampToValueAtTime(chime ? 0.12 : 0.22, s + 0.006); gn.gain.exponentialRampToValueAtTime(0.0001, s + (chime ? 0.7 : 0.13));
+      o.connect(gn); gn.connect(actx.destination); o.start(s); o.stop(s + 0.8);
+    });
+  } catch (e) {}
+}
+
+// ---------- the table ----------
+function cardBtn(c, { sel, dim, label, cls = '' } = {}) {
+  return `<button class="cbc ${sel ? 'sel' : ''} ${dim ? 'dim' : ''} ${cls}" data-c="${c}" aria-pressed="${sel ? 'true' : 'false'}" aria-label="${PLAY.A.cardName(c)}${label ? ', ' + label : ''}">${PLAY.A.cardSVG(c, { hidden: true })}</button>`;
+}
+const cardImg = (c, cls = '') => `<span class="cbimg ${cls}">${PLAY.A.cardSVG(c)}</span>`;
+const backImg = (cls = '') => `<span class="cbimg ${cls}">${PLAY.A.backSVG()}</span>`;
+
+function statusOf(g) {
+  const T = escH(nm(them())), dealerMine = g.dealer === me();
+  if (g.phase === 'discard') {
+    let s = g.disc[me()].length ? `Waiting for ${T} to choose two for the crib.` : `Choose two cards for ${dealerMine ? 'your' : T + '\'s'} crib.`;
+    if (!g.disc[me()].length) s += dealerMine ? ' Your crib counts for you, so keep the best four and give it something good.' : ` The crib counts for ${T}, so keep your best four and give it little.`;
+    return s;
+  }
+  if (g.phase === 'peg') {
+    const n = g.peg.count;
+    if (g.peg.turn === me()) return n ? `Your turn. The count is <b>${n}</b>. Tap a card, then tap it again to play.` : 'Your lead. Tap a card, then tap it again to play.';
+    return `${T}'s turn. The count is <b>${n}</b>.`;
+  }
+  if (g.phase === 'show') return `The show. ${g.dealer === me() ? T + ' counts' : 'You count'} first, then ${g.dealer === me() ? 'you' : T}, then ${whose(g.dealer)} crib.`;
+  if (g.phase === 'done') {
+    const w = g.winner, l = PLAY.C.other(w), lp = g.pegs[l][0], sk = lp < 61 ? ' A double skunk.' : lp < 91 ? ' A skunk!' : '';
+    return `Final score ${g.pegs[w][0]} to ${lp}.${sk}`;
+  }
+  return '';
+}
+
+function eventsText(g) {
+  const out = [], ev = g.events || [], A = PLAY.A;
+  for (let i = 0; i < ev.length; i++) {
+    const e = ev[i];
+    if (e.kind === 'discard') out.push(`${who2(e.who)} sent two to the crib.`);
+    else if (e.kind === 'cut') out.push(`The starter is the ${A.cardName(e.card)}.`);
+    else if (e.kind === 'heels') out.push(`${e.who === me() ? 'You peg' : escH(nm(e.who)) + ' pegs'} two for his heels: the starter is a jack.`);
+    else if (e.kind === 'play') {
+      const pts = []; while (ev[i + 1] && ev[i + 1].kind === 'peg' && ev[i + 1].card === e.card) { i++; pts.push(`${ev[i].why} for ${ev[i].pts}`); }
+      out.push(`${who2(e.who)} played the ${A.cardName(e.card)}: ${e.count}${pts.length ? ', ' + pts.join(' and ') : ''}.`);
+    } else if (e.kind === 'go' && !e.pts) out.push(`${who2(e.who)} ${e.who === me() ? 'say' : 'says'} go.`);
+    else if (e.kind === 'go') out.push(`${who2(e.who)}: ${e.why}.`);
+    else if (e.kind === 'show' || e.kind === 'crib') out.push(`${e.who === me() ? 'Your' : escH(nm(e.who)) + '\'s'} ${e.kind === 'crib' ? 'crib' : 'hand'}: ${e.pts}.`);
+  }
+  return out;
+}
+
+// the count said aloud, the traditional way
+const WORDS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ');
+const inWords = (n) => (n <= 20 ? WORDS[n] : 'twenty-' + WORDS[n - 20]);
+function recite(items) {
+  if (!items.length) return ['Nineteen, as players say: nothing to count.'];
+  let run = 0; return items.map((x) => {
+    run += x.pts;
+    if (x.why === 'fifteen') return `fifteen ${inWords(run)}`;
+    return `${x.why.replace(/\d+/, (d) => inWords(+d))} is ${inWords(run)}`;
+  });
+}
+
+function showHTML(g) {
+  const seenHand = cribStore().showSeen === g.n * 1000 + g.hand; let delay = 0;
+  return g.show.map((p, pi) => {
+    const lines = recite(p.items), title = p.what === 'crib' ? `${p.who === me() ? 'Your' : escH(nm(p.who)) + '\'s'} crib` : `${p.who === me() ? 'Your' : escH(nm(p.who)) + '\'s'} hand`;
+    const items = p.items.length ? p.items.map((x, i) => `<li class="cbitem" data-cards="${x.cards.join(' ')}" style="${seenHand ? '' : `animation-delay:${(delay += 0.35).toFixed(2)}s`}"><button class="link" data-part="${pi}">${lines[i]}</button></li>`).join('') : `<li class="cbitem">${lines[0]}</li>`;
+    return `<section class="cbpart ${p.counted ? '' : 'uncounted'}" data-part="${pi}"><h2>${title} <b>${p.total}</b></h2>
+      <div class="cbrow">${p.cards.map((c) => cardImg(c, 'sm')).join('')}<span class="cbplus">+</span>${cardImg(g.starter, 'sm starter')}</div>
+      <ol class="cbrec">${items}</ol>${p.counted ? '' : '<p class="cbnote">Not counted: the game was won before this was reached.</p>'}</section>`;
+  }).join('');
+}
+
+function renderPlay() {
+  const g = PLAY.g, A = PLAY.A, C = PLAY.C, main = $('#cbMain'); if (!main || !A) return;
+  buildBoard();
+  const T = escH(nm(them()));
+  $('#cbScore').innerHTML = g
+    ? `<span class="cbs mine"><i></i>You <b>${g.pegs[me()][0]}</b></span><span class="cbto">game ${g.n} · to 121</span><span class="cbs theirs"><b>${g.pegs[them()][0]}</b> ${T}<i></i></span>`
+    : `<span class="cbs mine"><i></i>You</span><span class="cbto">to 121</span><span class="cbs theirs">${T}<i></i></span>`;
+  if (!g) {
+    drawPegs({ a: [0, 0], b: [0, 0] }); PLAY.pegsShown = { a: [0, 0], b: [0, 0] };
+    main.innerHTML = `<p class="cbstatus">Play cribbage together, live or one move at a time. The table waits: make your move whenever you open it, and ${T} sees it on their phone.</p>
+      <div class="cbactions"><button class="primary" id="cbNew">Deal us in</button></div>`;
+    $('#cbNew').onclick = () => playMove({ type: 'new' });
+    renderTally(); return;
+  }
+  movePegs(g.pegs);
+  $('#cbBoard').classList.toggle('won', g.phase === 'done');
+  const mineHand = Array.isArray(g.hands[me()]) ? g.hands[me()] : [], theirN = typeof g.hands[them()] === 'number' ? g.hands[them()] : (g.hands[them()] || []).length;
+  let h = '';
+  if (g.hand === 1 && g.cutFor && g.phase === 'discard') h += `<p class="cbcut">${cardImg(g.cutFor[me()], 'xs')}${cardImg(g.cutFor[them()], 'xs')}<span>You cut the ${A.cardName(g.cutFor[me()])}, ${T} the ${A.cardName(g.cutFor[them()])}. ${g.dealer === me() ? 'Low card deals: you deal first, and the first crib is yours.' : `Low card deals: ${T} deals first, and the first crib is theirs.`}</span></p>`;
+  h += `<p class="cbstatus" id="cbStatus" aria-live="polite">${statusOf(g)}</p>`;
+  if (g.phase === 'discard' || g.phase === 'peg') {
+    h += `<div class="cbopp" aria-label="${T} holds ${theirN} cards">${Array.from({ length: theirN }, () => backImg('xs')).join('')}<span>${T} · ${theirN} ${theirN === 1 ? 'card' : 'cards'}</span></div>`;
+    const cribN = typeof g.crib === 'number' ? g.crib : g.crib.length;
+    let pile = '';
+    if (g.phase === 'peg') {
+      const round = g.peg.played.filter((p) => p.round === g.peg.goes), prev = round.length ? [] : g.peg.played.filter((p) => p.round === g.peg.goes - 1);
+      pile = (round.length ? round : prev).map((p, i, arr) => `<span class="cbpile ${pegCol(p.who)} ${round.length ? '' : 'old'} ${i === arr.length - 1 && round.length ? 'fresh' : ''}" style="--i:${i}">${PLAY.A.cardSVG(p.card)}</span>`).join('');
+      if (!round.length && prev.length) pile += '<span class="cbreset">back to 0</span>';
+    }
+    h += `<div class="cbtable"><div class="cbdeck"><span class="cblabel">Starter</span>${g.starter ? cardImg(g.starter, 'sm starter') : backImg('sm')}</div>
+      <div class="cbcount"><span class="cblabel">Count</span><b>${g.phase === 'peg' ? g.peg.count : '·'}</b><div class="cbpiles">${pile}</div></div>
+      <div class="cbcrib"><span class="cblabel">${g.dealer === me() ? 'Your' : T + '\'s'} crib</span>${cribN ? backImg('sm') : '<span class="cbempty"></span>'}<span class="cbn">${cribN}/4</span></div></div>`;
+    const myTurn = g.phase === 'peg' && g.peg.turn === me(), can = myTurn ? C.playable(g, me()) : [];
+    const discarding = g.phase === 'discard' && !g.disc[me()].length;
+    h += `<div class="cbhand ${discarding || myTurn ? 'live' : ''}" id="cbHand">${mineHand.map((c) => cardBtn(c, { sel: PLAY.sel.includes(c), dim: myTurn && !can.includes(c), label: myTurn && !can.includes(c) ? 'too high for the count' : '' })).join('')}</div>`;
+    if (discarding) h += `<div class="cbactions"><button class="primary" id="cbGo" ${PLAY.sel.length === 2 && !PLAY.busy ? '' : 'disabled'}>${PLAY.sel.length === 2 ? `Send these two to ${g.dealer === me() ? 'your' : T + '\'s'} crib` : `Choose ${2 - PLAY.sel.length} more`}</button></div>`;
+    else if (myTurn) h += `<div class="cbactions"><button class="primary" id="cbGo" ${PLAY.sel.length === 1 && !PLAY.busy ? '' : 'disabled'}>${PLAY.sel.length === 1 ? `Play the ${A.cardName(PLAY.sel[0])}` : 'Choose a card'}</button></div>`;
+  }
+  if (g.phase === 'show' || (g.phase === 'done' && g.show)) h += `<div class="cbshow">${showHTML(g)}</div>`;
+  if (g.phase === 'show') h += `<div class="cbactions"><button class="primary" id="cbNext" ${PLAY.busy ? 'disabled' : ''}>Deal the next hand</button></div>`;
+  if (g.phase === 'done') {
+    const won = g.winner === me();
+    h = h.replace('<p class="cbstatus" id="cbStatus"', `<p class="cbwin ${won ? 'mine' : 'theirs'}">${won ? 'You win!' : `${T} wins!`}</p><p class="cbstatus" id="cbStatus"`);
+    h += `<p class="cbgg">${won ? `A good game deserves a good word. ${T} played it with you.` : `Well played, both of you. The moon is ${T}'s, this time.`}</p>`;
+    h += `<div class="cbactions two"><button class="primary" id="cbAgain" ${PLAY.busy ? 'disabled' : ''}>Play again</button><button class="soft" id="cbGG">Send a heartbeat: good game</button></div>`;
+  }
+  const log = eventsText(g);
+  if (log.length) h += `<details class="cblog" id="cbLog"${cribStore().logOpen ? ' open' : ''}><summary>This hand, move by move</summary><ol>${log.slice().reverse().map((x) => `<li>${x}</li>`).join('')}</ol></details>`;
+  main.innerHTML = h;
+  if (g.phase === 'show' || g.phase === 'done') cribSave({ showSeen: g.n * 1000 + g.hand });
+  if (g.phase === 'done' && cribStore().cheered !== g.n) { cribSave({ cheered: g.n }); cheer(g.winner === me()); }
+  wirePlay(g);
+  renderTally();
+}
+
+function wirePlay(g) {
+  const hand = $('#cbHand');
+  if (hand) hand.onclick = (e) => {
+    const b = e.target.closest('.cbc'); if (!b || PLAY.busy) return; const c = b.dataset.c;
+    if (g.phase === 'discard' && !g.disc[me()].length) {
+      PLAY.sel = PLAY.sel.includes(c) ? PLAY.sel.filter((x) => x !== c) : [...PLAY.sel, c].slice(-2);
+      renderPlay(); return;
+    }
+    if (g.phase === 'peg' && g.peg.turn === me()) {
+      if (!PLAY.C.playable(g, me()).includes(c)) { toast(`That would take the count past 31. ${g.peg.count + PLAY.C.val(c)} is too many.`); return; }
+      if (PLAY.sel[0] === c) { playMove({ type: 'play', card: c }); return; }
+      PLAY.sel = [c]; renderPlay(); return;
+    }
+    if (g.phase === 'discard') toast(`Waiting for ${nm(them())} to choose for the crib.`);
+    else if (g.phase === 'peg') toast(`It's ${nm(them())}'s turn.`);
+  };
+  const go = $('#cbGo');
+  if (go) go.onclick = () => {
+    if (g.phase === 'discard' && PLAY.sel.length === 2) playMove({ type: 'discard', cards: PLAY.sel.slice() });
+    else if (g.phase === 'peg' && PLAY.sel.length === 1) playMove({ type: 'play', card: PLAY.sel[0] });
+  };
+  if ($('#cbNext')) $('#cbNext').onclick = () => playMove({ type: 'next', hand: g.hand });
+  if ($('#cbAgain')) $('#cbAgain').onclick = () => playMove({ type: 'new' });
+  if ($('#cbGG')) $('#cbGG').onclick = async () => {
+    try { await api('POST', { action: 'touch', who: me() }); toast(`A heartbeat is on its way to ${nm(them())}. Good game.`); $('#cbGG').disabled = true; } catch (e) { toast('That didn\'t send. Try again in a moment.'); }
+  };
+  if ($('#cbLog')) $('#cbLog').ontoggle = () => cribSave({ logOpen: $('#cbLog').open });
+  // tap a line of the count to light up the cards it counts
+  for (const part of document.querySelectorAll('.cbpart')) part.onclick = (e) => {
+    const li = e.target.closest('.cbitem'); if (!li || !li.dataset.cards) return;
+    const cs = li.dataset.cards.split(' '), p = g.show[+part.dataset.part], all = [...p.cards, g.starter];
+    part.querySelectorAll('.cbrow .cbimg').forEach((el, i) => el.classList.toggle('lit', cs.includes(all[i])));
+    part.querySelectorAll('.cbitem').forEach((x) => x.classList.toggle('on', x === li));
+  };
+}
+
+function stillLegal(m) {
+  const g = PLAY.g; if (!g) return m.type === 'new';
+  if (m.type === 'discard') return g.phase === 'discard' && !g.disc[me()].length && m.cards.every((c) => Array.isArray(g.hands[me()]) && g.hands[me()].includes(c));
+  if (m.type === 'play') return g.phase === 'peg' && g.peg.turn === me() && PLAY.C.playable(g, me()).includes(m.card);
+  if (m.type === 'next') return g.phase === 'show' && g.hand === m.hand;
+  return false;
+}
+async function playMove(m) {
+  if (PLAY.busy) return; PLAY.busy = true;
+  tock('warm'); // wakes the sound on iPhone, which only allows it after a tap
+  if (m.type === 'play') { const el = document.querySelector(`#cbHand .cbc[data-c="${m.card}"]`); if (el) el.classList.add('going'); }
+  try {
+    let { status, j } = await gamePost(m);
+    if (status === 409 && j && 'game' in j) { takeGame(j); if (stillLegal(m)) ({ status, j } = await gamePost(m)); }
+    if (status === 200) { PLAY.sel = []; takeGame(j); }
+    else if (j && 'game' in j) {
+      takeGame(j, true);
+      toast(status === 409 ? (m.type === 'new' ? 'A game is already on the table.' : `${nm(them())} moved first. The table is up to date; make your move again.`) : (j.error || 'That move isn\'t allowed.'));
+    } else toast('That didn\'t go through. Try again in a moment.');
+  } catch (e) { toast('Couldn\'t reach the table. Your move wasn\'t sent; try again.'); }
+  finally { PLAY.busy = false; if (PLAY.g || m.type === 'new') renderPlay(); }
+}
+
+function cheer(won) {
+  const b = $('#cbBoard'); if (!b || calm.matches) return;
+  let h = ''; for (let i = 0; i < 26; i++) h += `<i style="--x:${(Math.random() * 100).toFixed(1)}%;--d:${(Math.random() * 0.9).toFixed(2)}s;--s:${(0.6 + Math.random() * 0.9).toFixed(2)}"></i>`;
+  const s = document.createElement('div'); s.className = 'cbstars'; s.innerHTML = h; b.append(s); setTimeout(() => s.remove(), 3200);
+  tock('chime'); if (won) setTimeout(() => tock('chime'), 380);
+}
+
+function renderPresence() {
+  const p = $('#cbPres'); if (!p) return;
+  const T = nm(them()), at = (PLAY.seen && PLAY.seen[them()]) || 0, ago = Date.now() - PLAY.skew - at;
+  if (!PLAY.loaded) { p.textContent = ''; return; }
+  p.classList.toggle('here', at && ago < 20000);
+  p.textContent = !at ? `${T} hasn't opened the game yet.` : ago < 20000 ? `${T} is at the table now.` : ago < 3600e3 ? `${T} looked in ${Math.max(1, Math.round(ago / 60000))} min ago.` : ago < 86400e3 ? `${T} looked in ${Math.round(ago / 3600e3)} h ago.` : `${T} last looked in ${Math.round(ago / 86400e3)} days ago.`;
+}
+
+function renderTally() {
+  const el = $('#cbTally'); if (!el) return;
+  const g = PLAY.g, rec = g ? g.record : [], T = escH(nm(them()));
+  const wins = (w) => rec.filter((r) => r.winner === w).length, sk = (w) => rec.filter((r) => r.winner === w && r.skunk).length;
+  let h = `<div class="cbwins"><div class="mine"><b>${wins(me())}</b><span>${wins(me()) === 1 ? 'game' : 'games'} to you${sk(me()) ? ` · ${sk(me())} skunk${sk(me()) > 1 ? 's' : ''}` : ''}</span></div><div class="theirs"><b>${wins(them())}</b><span>to ${T}${sk(them()) ? ` · ${sk(them())} skunk${sk(them()) > 1 ? 's' : ''}` : ''}</span></div></div>`;
+  if (g) {
+    h += `<p class="cbbest">Best hand so far: you ${g.best[me()] || 0}, ${T} ${g.best[them()] || 0}. The highest possible is 29.</p>`;
+    const rows = g.tally.map((t) => {
+      const c = (w) => t.peg[w] + t.show[w] + (t.dealer === w ? t.heels + t.crib : 0);
+      return `<tr><td>${t.hand}</td><td>${t.dealer === me() ? 'You' : T}</td><td>${t.peg[me()]} · ${t.show[me()]}${t.dealer === me() ? ` · ${t.crib + t.heels}` : ''}</td><td>${t.peg[them()]} · ${t.show[them()]}${t.dealer === them() ? ` · ${t.crib + t.heels}` : ''}</td><td><b>${c(me())}</b>–<b>${c(them())}</b></td></tr>`;
+    }).join('');
+    h += `<table class="cbtab"><caption>Game ${g.n}, hand by hand: pegging · hand · crib</caption><thead><tr><th>Hand</th><th>Deals</th><th>You</th><th>${T}</th><th>Points</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+  if (rec.length) h += `<ol class="cbgames" reversed>${rec.slice().reverse().slice(0, 30).map((r) => `<li>Game ${r.n}: <b>${r.winner === me() ? 'you' : T}</b>, ${r[r.winner]} to ${r[r.winner === 'a' ? 'b' : 'a']}${r.skunk === 2 ? ', a double skunk' : r.skunk ? ', a skunk' : ''} · ${r.hands} hands · ${new Date(r.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</li>`).join('')}</ol>`;
+  else h += '<p class="cbbest">Finished games will be listed here.</p>';
+  el.innerHTML = h;
+}
+
+$('#cbSound').addEventListener('click', () => { const m = !cribStore().mute; cribSave({ mute: m }); $('#cbSound').setAttribute('aria-pressed', m ? 'false' : 'true'); $('#cbSound').textContent = m ? 'Sound off' : 'Sound on'; if (!m) tock('tock'); });
+$('#cbOver').addEventListener('click', () => {
+  if (!PLAY.g || PLAY.g.phase === 'done') { playMove({ type: 'new' }); return; }
+  if (confirm(`Start a new game? This one ends here and isn't counted. ${nm(them())}'s table changes too.`)) playMove({ type: 'new', over: true });
+});
+{ const m = !!cribStore().mute; $('#cbSound').setAttribute('aria-pressed', m ? 'false' : 'true'); $('#cbSound').textContent = m ? 'Sound off' : 'Sound on'; }
+
 // ---------- the cube ----------
-const RING = ['day', 'calendar', 'together', 'sky'], FACE_NAME = { day: 'The day', calendar: 'Our calendar', together: 'Together', sky: 'The sky', charts: 'Our charts', base: 'Keepsake and settings' };
+const RING = ['day', 'calendar', 'together', 'play', 'sky'], FACE_NAME = { day: 'The day', calendar: 'Our calendar', together: 'Together', play: 'Play', sky: 'The sky', charts: 'Our charts', base: 'Keepsake and settings' };
 let face = 'day', turning = false;
 const faceScroll = {};
 function markFace() {
@@ -996,13 +1361,14 @@ function markFace() {
   $('#cubeName').textContent = FACE_NAME[face];
   document.body.classList.toggle('slim', face !== 'day');
   document.body.classList.toggle('nofoot', face !== 'day' && face !== 'base');
+  if (face !== 'play') playPoll(false);
   renderDots();
 }
 function dir(from, to) {
   if (to === 'charts') return 'D'; if (to === 'base') return 'U';
   if (from === 'charts') return 'U'; if (from === 'base') return 'D';
-  const a = RING.indexOf(from), b = RING.indexOf(to), fwd = (b - a + 4) % 4;
-  return fwd <= 2 ? 'L' : 'R';
+  const a = RING.indexOf(from), b = RING.indexOf(to), n = RING.length, fwd = (b - a + n) % n;
+  return fwd <= n / 2 ? 'L' : 'R';
 }
 function turn(to) {
   if (!FACE_NAME[to] || to === face || turning) return;
@@ -1026,6 +1392,7 @@ function afterTurn(to) {
   B_focus(to);
   if (to === 'calendar') setTimeout(renderPrint, 40);
   if (to === 'day' && sel === tkey) renderPad();
+  if (to === 'play') openPlay();
 }
 function B_focus(to) { try { $('#face-' + to).focus({ preventScroll: true }); } catch (e) {} }
 function renderDots() {
@@ -1036,18 +1403,19 @@ function renderDots() {
   dot('together', face !== 'together' && (newLetter || ($('#breath') && $('#breath').classList.contains('invite'))));
   let skyNote = false; try { const q = moonQuarters()[tkey]; skyNote = q === 'full' || q === 'new'; } catch (e) {}
   dot('sky', face !== 'sky' && skyNote);
+  dot('play', face !== 'play' && !!(gameBrief && gameBrief.needs && gameBrief.needs[me()]));
   for (const f of ['calendar', 'charts', 'base']) dot(f, false);
 }
 for (const b of document.querySelectorAll('#facebar button')) b.addEventListener('click', () => turn(b.dataset.go));
 // swipe left/right turns the ring; never from the drawing pad, the breath circle, a chart wheel or a field
 {
   let sx = 0, sy = 0, ok = false;
-  $('#cube').addEventListener('touchstart', (e) => { const t = e.touches[0]; ok = e.touches.length === 1 && !e.target.closest('#pad,#breath,.wheel,input,textarea,select,.grid'); sx = t.clientX; sy = t.clientY; }, { passive: true });
+  $('#cube').addEventListener('touchstart', (e) => { const t = e.touches[0]; ok = e.touches.length === 1 && !e.target.closest('#pad,#breath,.wheel,input,textarea,select,.grid,#cbHand,.cbshow'); sx = t.clientX; sy = t.clientY; }, { passive: true });
   $('#cube').addEventListener('touchend', (e) => {
     if (!ok) return; ok = false; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
     if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
     const i = RING.indexOf(face); if (i < 0) { turn('day'); return; }
-    turn(RING[(i + (dx < 0 ? 1 : 3)) % 4]);
+    turn(RING[(i + (dx < 0 ? 1 : RING.length - 1)) % RING.length]);
   }, { passive: true });
 }
 // the overview: all six faces as cards
@@ -1062,6 +1430,8 @@ function openOverview() {
     const ch = charts(), pf = ch[me()] && SKY.profection(ch[me()], today);
     sum.charts = pf ? `Your ${pf.houseName.replace(' ', '-')} year, ruled by ${THE(pf.lord)}` : ch.comp ? 'Both charts and your composite' : 'Add birth details to draw them';
     sum.base = 'Your book of days, sharing, dates';
+    const gb = gameBrief;
+    sum.play = !gb ? 'Cribbage, live or a move at a time' : gb.phase === 'done' ? `${gb.winner === me() ? 'You' : nm(them())} won game ${PLAY.g ? PLAY.g.n : ''}`.trim() : gb.needs[me()] ? `Your move · you ${gb.pegs[me()]}, ${nm(them())} ${gb.pegs[them()]}` : `${nm(them())}'s move · you ${gb.pegs[me()]}, ${nm(them())} ${gb.pegs[them()]}`;
   } catch (e) {}
   for (const c of document.querySelectorAll('.ovcard')) { c.querySelector('.ovsum').textContent = sum[c.dataset.go] || ''; c.classList.toggle('cur', c.dataset.go === face); }
   const o = $('#overview'); o.hidden = false; for (const c of o.querySelectorAll('.ovcard')) { c.style.animation = 'none'; void c.offsetWidth; c.style.animation = ''; }

@@ -45,6 +45,8 @@ function summarize(state, content, link, now) {
   else if (mine) status = `Your half is drawn. ${other}'s is still to come.`;
   else if (theirs) status = `${other} drew a half. Yours makes the X.`;
   else status = 'Draw your half today.';
+  const game = state.game && state.game.needs && state.game.phase !== 'done' ? state.game : null;
+  if (game && game.needs[me]) status += ' Your move in cribbage.';
   const day = n >= 1 && n <= 99 && content && content.days ? content.days[n - 1] : null;
   return {
     n, status, mine, theirs, inJourney: n >= 1 && n <= 99,
