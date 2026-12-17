@@ -132,7 +132,7 @@ const checks = [
   [R.sky && /The sky tonight/.test(R.skyWhen || '') && /moon|quarter|crescent|gibbous/i.test(R.moonName || '') && /% lit · Moon in /.test(R.moonSub || '') && /^Moon in /.test(R.transit1 || '') && R.moonPath > 50, 'sky card shows the moon, its sign and transits'],
   [R.mq >= 1, 'new or full moon marked on the calendar'],
   [R.calShown && !R.pinBeforeTurn, 'turning to the calendar face; the leaflet waits until you can see it develop'],
-  [R.skyFace && R.ovCards === 7 && R.ovSums === 7 && R.ovCur === 'sky' && R.chartsFace && R.backDay, 'cube: bar turns faces, overview shows seven live cards, one face at a time'],
+  [R.skyFace && R.ovCards === 8 && R.ovSums === 8 && R.ovCur === 'sky' && R.chartsFace && R.backDay, 'cube: bar turns faces, overview shows eight live cards, one face at a time'],
   [R.seal && R.reveal && R.sealGone, "today's words unfold from a seal"],
   [!R.inkDef && R.padFilter === 'none' && R.gridFilter === 'none', 'every stroke is drawn crisp, with no SVG filter (iOS rasterises filters at low resolution)'],
   [R.gridFilter === 'none', 'calendar cells draw crisp lines, without the ink filter'],

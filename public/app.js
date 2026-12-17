@@ -67,6 +67,7 @@ function absorb(state) {
     if (nudge) setTimeout(() => toast(gb.phase === 'show' ? `The cribbage hand is counted, and it's your deal.` : gb.phase === 'done' ? `${gb.winner === me() ? 'You won' : nm(them()) + ' won'} the cribbage game. Play again?` : `Your move in cribbage. ${nm(them())} is waiting at the table.`), 300);
     if (typeof face !== 'undefined' && face === 'play' && gb.v !== PLAY.v) gameGet().then((j) => takeGame(j)).catch(() => {});
   } else if (!gb) { gameBrief = null; gameBriefV = 0; }
+  skAbsorb(state);
 }
 async function load() {
   if (couple.local) { const l = store.get(LS_LOCAL) || {}; settings = l.settings; marks = l.marks || {}; shared = false; return; }
@@ -899,7 +900,8 @@ function openKeepsake() {
     const d = new Date(s); d.setDate(d.getDate() + i); const k = key(d);
     if (d > today) break;
     const a = mine(k), b = theirs(k), ta = thanks[k] || {}, c = contentOf(k);
-    if (!a && !b && !ta.a && !ta.b) continue;
+    const pets = petList.some((p) => p.day === k);
+    if (!a && !b && !ta.a && !ta.b && !pets) continue;
     const day = el('section', 'kday');
     const head = el('div', 'khead'); head.innerHTML = xSvg(k, 56);
     const ht = el('div'); ht.append(el('p', 'keye', `Day ${i + 1}`), el('p', 'kdate', long(d))); head.append(ht); day.append(head);
@@ -909,9 +911,11 @@ function openKeepsake() {
     if (a && b) addNote(`${nm(them())}'s reflection`, marks[k][them()].note);
     if (ta[me()] && ta[me()].text) addNote(`You appreciated about ${nm(them())}`, ta[me()].text);
     if (ta[them()] && ta[them()].text) addNote(`${nm(them())} appreciated about you`, ta[them()].text);
+    if (pets) { const pb = el('div', 'kpets'); pb.dataset.day = k; day.append(el('p', 'keye', 'In the pet love book'), pb); }
     K.append(day);
   }
-  const foot = el('p', 'kfoot', 'Made with Our days, by Ousios with Claude. Your words are yours; the quotes belong to their authors.'); K.append(foot);
+  const foot = el('p', 'kfoot', 'Made with Our days, by Ousios with Claude. Your words, drawings and photos are yours; the quotes belong to their authors.'); K.append(foot);
+  keepSketch(K, foot);
   $('#app').hidden = true; $('#facebar').hidden = true; $('#keepsake').hidden = false; scrollTo(0, 0);
 }
 $('#keepOpen').addEventListener('click', openKeepsake);
@@ -1478,8 +1482,445 @@ $('#cbOver').addEventListener('click', () => {
 });
 { const m = !!cribStore().mute; $('#cbSound').setAttribute('aria-pressed', m ? 'false' : 'true'); $('#cbSound').textContent = m ? 'Sound off' : 'Sound on'; }
 
+// ---------- the sketchbook: doodle together, and the pet love book ----------
+// One page both phones draw on, in page units (1000 wide, 1333 tall). Each line is sent when the
+// finger lifts and lands on the page it was drawn on; the other phone looks every second and a half
+// while the page is open and draws new lines in the way they were drawn. "Turn the page" keeps the
+// finished one for the keepsake. The pet love book holds one photo each a day, as taped polaroids.
+const LS_SK = 'ourdays.sketch', PW = 1000, PH = 1333;
+const INKS = [['#14386B', 'Prussian blue'], ['#B07A1E', 'Gold'], ['#2A6B4F', 'Moss'], ['#C0566B', 'Rose'], ['#2F7F9A', 'Sea'], ['#7A5BA6', 'Lilac'], ['#23211F', 'Sumi black']];
+const NIBS = [[6, 'Fine pen', 8], [16, 'Bold pen', 14], [42, 'Watercolour wash', 0]];
+const TAPES = ['#C99B4A', '#9DB8D9', '#D99AA5', '#8FBF9F', '#C9B6E4'];
+let doodleB = null, petList = [], petsKnown = false;
+const SK = { tab: 'doodle', page: 0, pages: [], strokes: [], ids: new Set(), since: 0, skew: 0, pend: [], sending: false, pollT: null, live: null, queue: [], animating: false, loaded: false, thumbs: new Map(), upl: false, dev: new Set() };
+const skStore = () => { const all = store.get(LS_SK) || {}; return (couple && all[couple.code]) || {}; };
+const skSave = (o) => { if (!couple) return; const all = store.get(LS_SK) || {}; all[couple.code] = Object.assign({}, all[couple.code] || {}, o); store.set(LS_SK, all); };
+const petOf = (day, w) => petList.find((p) => p.day === day && p.who === w) || null;
+const hexOk = (c) => /^#[0-9A-Fa-f]{6}$/.test(c);
+function skAgo(t) {
+  const s = Math.max(0, (Date.now() - SK.skew - t) / 1000);
+  if (s < 50) return 'just now'; if (s < 3000) return `${Math.round(s / 60) || 1} minute${Math.round(s / 60) > 1 ? 's' : ''} ago`;
+  if (s < 72000) return `${Math.round(s / 3600)} hour${Math.round(s / 3600) > 1 ? 's' : ''} ago`;
+  const d = Math.round(s / 86400); return d <= 1 ? 'yesterday' : `${d} days ago`;
+}
+
+// what the main state says: called from absorb on every refresh
+function skAbsorb(state) {
+  doodleB = state.doodle && typeof state.doodle === 'object' ? state.doodle : null;
+  const before = petOf(tkey, them());
+  petList = Array.isArray(state.pets) ? state.pets.filter((p) => p && okKey(p.day) && (p.who === 'a' || p.who === 'b')).map((p) => ({ day: p.day, who: p.who, caption: String(p.caption || '').slice(0, 140), at: Number(p.at) || 0, w: +p.w || 4, h: +p.h || 5 })) : [];
+  const now = petOf(tkey, them());
+  if (petsKnown && now && (!before || before.at !== now.at) && !(skStore().seenP || []).includes(tkey + '|' + now.at)) {
+    if (typeof face !== 'undefined' && face === 'sketch' && SK.tab === 'pets') renderPets();
+    else setTimeout(() => toast(`${nm(them())} added today's pet photo to your book.`), 400);
+  }
+  petsKnown = true;
+  if (typeof face !== 'undefined' && face === 'sketch' && SK.tab === 'doodle' && doodleB && SK.loaded && doodleB.page !== SK.page) loadDoodle(false).catch(() => {});
+}
+function skNeedsLook() {
+  const s = skStore();
+  if (doodleB && doodleB.last && (doodleB.last[them()] || 0) > (s.seenD || 0)) return true;
+  const tp = petOf(tkey, them());
+  return !!tp && !(s.seenP || []).includes(tkey + '|' + tp.at);
+}
+function skSummary() {
+  const bits = [];
+  if (doodleB) {
+    const t = doodleB.last && doodleB.last[them()];
+    bits.push(`Page ${doodleB.page}` + (t ? `, ${nm(them())} drew ${skAgo(t)}` : doodleB.count ? '' : ', blank'));
+  }
+  const n = [me(), them()].filter((w) => petOf(tkey, w)).length;
+  bits.push(n === 2 ? "both pets are in today's book" : n ? `${petOf(tkey, me()) ? 'your' : nm(them()) + "'s"} pet is in today's book` : "today's pet page is open");
+  return bits.join(' · ');
+}
+
+// ----- face and tabs -----
+function openSketch() {
+  if (!couple || couple.local) {
+    $('#sbWho').textContent = 'The sketchbook needs the shared calendar, so both phones see the same page. This calendar is saved on this phone only.';
+    $('#sbToday').innerHTML = '<p class="sbempty">The pet love book needs the shared calendar too.</p>'; return;
+  }
+  const st = skStore(); if (Array.isArray(st.pend) && !SK.pend.length) SK.pend = st.pend.filter((x) => x && x.id && x.pts);
+  skTab(SK.tab);
+}
+function skTab(t, focus) {
+  SK.tab = t;
+  for (const [id, name] of [['#sbTabD', 'doodle'], ['#sbTabP', 'pets']]) { const b = $(id), on = name === t; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; }
+  $('#sbDoodle').hidden = t !== 'doodle'; $('#sbPets').hidden = t !== 'pets';
+  if (focus) $(t === 'doodle' ? '#sbTabD' : '#sbTabP').focus();
+  if (t === 'doodle') {
+    buildTools(); sizeCanvas();
+    (SK.loaded ? loadDoodle(false) : loadDoodle(true)).catch(() => { if (!SK.loaded) $('#sbWho').textContent = 'Can\'t reach the page right now. It will try again in a moment.'; });
+    skPoll(true);
+  } else { skPoll(false); renderPets(); }
+  renderDots();
+}
+$('#sbTabD').addEventListener('click', () => skTab('doodle'));
+$('#sbTabP').addEventListener('click', () => skTab('pets'));
+for (const id of ['#sbTabD', '#sbTabP']) $(id).addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); skTab(SK.tab === 'doodle' ? 'pets' : 'doodle', true); } });
+function skPoll(on) {
+  clearInterval(SK.pollT); SK.pollT = null;
+  if (on) SK.pollT = setInterval(async () => {
+    if (document.hidden || face !== 'sketch' || SK.tab !== 'doodle' || SK.live) return;
+    try { await skFlush(); await loadDoodle(false); } catch (e) {}
+  }, 1500);
+}
+
+// ----- the doodle page -----
+function buildTools() {
+  const st = skStore();
+  if (!SK.ink) SK.ink = hexOk(st.ink || '') ? st.ink : INKS[me() === 'a' ? 0 : 1][0];
+  if (!SK.nib) SK.nib = NIBS.some((n) => n[0] === st.nib) ? st.nib : 6;
+  $('#sbInks').innerHTML = INKS.map(([c, n]) => `<button role="radio" aria-checked="${c === SK.ink}" tabindex="${c === SK.ink ? 0 : -1}" data-ink="${c}" aria-label="${n}" style="--c:${c}"><i></i></button>`).join('');
+  $('#sbNibs').innerHTML = NIBS.map(([w, n, d]) => `<button role="radio" aria-checked="${w === SK.nib}" tabindex="${w === SK.nib ? 0 : -1}" data-nib="${w}" aria-label="${n}"${d ? '' : ' class="wash"'}><i${d ? ` style="width:${d}px;height:${d}px"` : ''}></i></button>`).join('');
+}
+function radioKeys(box, attr, set) {
+  box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) set(b.dataset[attr]); });
+  box.addEventListener('keydown', (e) => {
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault();
+    const bs = [...box.querySelectorAll('button')], i = bs.findIndex((b) => b.getAttribute('aria-checked') === 'true');
+    set(bs[(i + d + bs.length) % bs.length].dataset[attr]); box.querySelector('[aria-checked="true"]').focus();
+  });
+}
+radioKeys($('#sbInks'), 'ink', (c) => { SK.ink = c; skSave({ ink: c }); buildTools(); });
+radioKeys($('#sbNibs'), 'nib', (w) => { SK.nib = +w; skSave({ nib: +w }); buildTools(); });
+
+let skDpr = 1;
+function sizeCanvas() {
+  const r = $('#sbPaper').getBoundingClientRect(); if (!r.width) return;
+  skDpr = Math.min(3, window.devicePixelRatio || 1);
+  for (const c of [$('#sbCanvas'), $('#sbLive')]) {
+    const w = Math.round(r.width * skDpr), h = Math.round(r.height * skDpr);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    c.getContext('2d').setTransform(w / PW, 0, 0, h / PH, 0, 0);
+  }
+  redraw();
+}
+addEventListener('resize', () => { if (face === 'sketch' && SK.tab === 'doodle') sizeCanvas(); });
+const parsePts = (s) => s.split(' ').map((q) => q.split(',').map(Number));
+function pathD(p) {
+  if (!p.length) return '';
+  let d = `M${p[0][0]} ${p[0][1]}`;
+  if (p.length === 1 || (p.length === 2 && p[0][0] === p[1][0] && p[0][1] === p[1][1])) return d + 'l0.5 0';
+  for (let i = 1; i < p.length - 1; i++) d += `Q${p[i][0]} ${p[i][1]} ${(p[i][0] + p[i + 1][0]) / 2} ${(p[i][1] + p[i + 1][1]) / 2}`;
+  const L = p[p.length - 1]; return d + `L${L[0]} ${L[1]}`;
+}
+function drawStroke(ctx, st, upto) {
+  const p = st.p || (st.p = parsePts(st.pts)), q = upto ? p.slice(0, upto) : p;
+  if (!q.length || !hexOk(st.color)) return;
+  ctx.save(); ctx.strokeStyle = st.color; ctx.lineWidth = st.w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (st.w >= 30) { ctx.globalAlpha = 0.3; ctx.globalCompositeOperation = 'multiply'; }
+  ctx.stroke(new Path2D(pathD(q))); ctx.restore();
+}
+function clearCtx(c) { const x = c.getContext('2d'); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.restore(); return x; }
+function redraw() {
+  const ctx = clearCtx($('#sbCanvas'));
+  for (const st of SK.strokes) if (!st.wait) drawStroke(ctx, st);
+  renderDoodleInfo();
+}
+function renderDoodleInfo() {
+  const mineN = SK.strokes.filter((s) => s.who === me()).length, theirN = SK.strokes.length - mineN;
+  const kept = SK.pages.filter((p) => p.turned && p.count).length;
+  $('#sbPageNo').textContent = SK.page ? `Page ${SK.page}` + (kept ? ` · ${kept} kept` : '') : 'One page, two pens';
+  $('#sbTurn').disabled = !SK.strokes.length; $('#sbUndo').disabled = !mineN;
+  $('#sbCanvas').setAttribute('aria-label', `The shared doodle page, page ${SK.page || 1}: ${mineN} line${mineN === 1 ? '' : 's'} by you, ${theirN} by ${nm(them())}.`);
+  let lastT = 0; for (const s of SK.strokes) if (s.who === them()) lastT = Math.max(lastT, s.at || 0);
+  const w = $('#sbWho'), name = escH(nm(them()));
+  if (!SK.loaded) w.textContent = 'Opening the sketchbook…';
+  else if (lastT && Date.now() - SK.skew - lastT < 20000) w.innerHTML = `<b>${name} is drawing with you.</b>`;
+  else if (lastT) w.textContent = `${nm(them())} last drew here ${skAgo(lastT)}. Add to it, anywhere.`;
+  else if (!SK.strokes.length) w.textContent = `A blank page. Draw anywhere; ${nm(them())} sees each line a moment after you lift your finger.`;
+  else w.textContent = `${nm(them())} hasn't drawn on this page yet. Their lines will appear as they draw them.`;
+  if (face === 'sketch' && SK.tab === 'doodle' && lastT > (skStore().seenD || 0)) { skSave({ seenD: lastT }); renderDots(); }
+}
+async function doodleGet(page, since) {
+  const r = await fetch('/api/couple', { headers: { 'x-couple': couple.code, 'x-part': 'doodle', ...(page ? { 'x-page': String(page) } : {}), ...(since ? { 'x-since': String(since) } : {}) } });
+  if (!r.ok) { const e = new Error('doodle ' + r.status); e.status = r.status; throw e; }
+  return r.json();
+}
+async function loadDoodle(full) {
+  const j = await doodleGet(full ? 0 : SK.page, full ? 0 : Math.max(1, SK.since - 5000));
+  takeDoodle(j);
+}
+function takeDoodle(j) {
+  SK.skew = Date.now() - j.now; SK.pages = Array.isArray(j.pages) ? j.pages : [];
+  if (SK.loaded && j.page !== SK.page) {
+    // the page was turned (here or on the other phone): the old one leaves with a flip
+    leafFx(); const by = (SK.pages.find((p) => p.page === SK.page) || {}).by;
+    if (by === them()) toast(`${nm(them())} turned the page. Page ${SK.page} is in your keepsake.`);
+    SK.page = j.page; SK.strokes = []; SK.ids = new Set(); SK.queue = [];
+    if (j.shown !== j.page) { SK.since = 0; loadDoodle(true).catch(() => {}); redraw(); return; }
+  }
+  const seenD = skStore().seenD || 0, fresh = [];
+  if (j.full) {
+    const keep = SK.strokes.filter((s) => s.pending && s.page === j.page);
+    SK.strokes = []; SK.ids = new Set();
+    for (const s of j.strokes) if (!s.gone) { SK.strokes.push(s); SK.ids.add(s.id); if (s.who === them() && s.at > seenD && !calm.matches) { s.wait = true; fresh.push(s); } }
+    for (const s of keep) if (!SK.ids.has(s.id)) { SK.strokes.push(s); SK.ids.add(s.id); }
+    SK.page = j.page; SK.since = j.now; SK.loaded = true;
+    if (fresh.length > 40) for (const s of fresh.splice(0, fresh.length - 40)) s.wait = false;
+    redraw(); for (const s of fresh) SK.queue.push(s); animate();
+    return;
+  }
+  let again = false;
+  for (const s of j.strokes) {
+    if (s.gone) { if (SK.ids.has(s.id)) { SK.strokes = SK.strokes.filter((x) => x.id !== s.id); SK.ids.delete(s.id); SK.queue = SK.queue.filter((x) => x.id !== s.id); again = true; } continue; }
+    if (SK.ids.has(s.id)) { const x = SK.strokes.find((y) => y.id === s.id); if (x && x.pending) { x.pending = false; x.at = s.at; } continue; }
+    SK.strokes.push(s); SK.ids.add(s.id);
+    if (s.who === them() && !calm.matches && !document.hidden) { s.wait = true; SK.queue.push(s); } else drawStroke($('#sbCanvas').getContext('2d'), s);
+  }
+  SK.page = j.page; SK.since = j.now; SK.loaded = true;
+  if (again) redraw(); else renderDoodleInfo();
+  animate();
+}
+// their new lines draw themselves in, at about the speed they were drawn (quicker when many are waiting)
+async function animate() {
+  if (SK.animating) return; SK.animating = true;
+  const live = $('#sbLive');
+  try {
+    while (SK.queue.length) {
+      const s = SK.queue.shift(); if (!SK.ids.has(s.id)) continue;
+      const p = s.p || (s.p = parsePts(s.pts)), ms = Math.max(160, Math.min(SK.queue.length > 6 ? 300 : 1200, s.dur || 500)), t0 = performance.now();
+      await new Promise((res) => {
+        // frames pause in a hidden tab, so a timer makes sure every line lands on the page anyway
+        let over = false; const done = () => { if (!over) { over = true; clearTimeout(safety); res(); } }, safety = setTimeout(done, ms + 400);
+        const step = () => {
+          if (over) return; if (SK.live || !SK.ids.has(s.id)) return done();
+          const k = Math.min(1, (performance.now() - t0) / ms), n = Math.max(1, Math.ceil(p.length * k));
+          drawStroke(clearCtx(live), s, n);
+          if (k < 1 && !document.hidden) requestAnimationFrame(step); else done();
+        };
+        requestAnimationFrame(step);
+      });
+      clearCtx(live); s.wait = false; if (SK.ids.has(s.id)) drawStroke($('#sbCanvas').getContext('2d'), s);
+    }
+  } finally { SK.animating = false; for (const s of SK.strokes) if (s.wait) { s.wait = false; redraw(); break; } }
+}
+function leafFx() {
+  if (calm.matches || face !== 'sketch') return;
+  try { const url = $('#sbCanvas').toDataURL('image/png'); const d = document.createElement('div'); d.className = 'sbleaf'; d.style.backgroundImage = `url(${url})`; $('#sbPaper').append(d); setTimeout(() => d.remove(), 800); } catch (e) {}
+}
+// drawing: the top canvas takes the finger, and the line moves to the page when it lifts
+{
+  const live = $('#sbLive'); let pid = null;
+  const at = (e) => { const r = live.getBoundingClientRect(); return [Math.max(0, Math.min(PW, Math.round((e.clientX - r.left) / r.width * PW))), Math.max(0, Math.min(PH, Math.round((e.clientY - r.top) / r.height * PH)))]; };
+  const begin = (pt) => { SK.live = { who: me(), color: SK.ink, w: SK.nib, p: [pt], t0: performance.now() }; };
+  const finish = () => {
+    const L = SK.live; SK.live = null; clearCtx(live); if (!L) return;
+    if (L.p.length === 1) L.p.push(L.p[0].slice());
+    const s = { id: Math.random().toString(36).slice(2, 12) + Date.now().toString(36).slice(-4), who: me(), color: L.color, w: L.w, p: L.p, pts: L.p.map((q) => q.join(',')).join(' '), dur: Math.round(performance.now() - L.t0), page: SK.page || 1, at: Date.now() - SK.skew, pending: true };
+    SK.strokes.push(s); SK.ids.add(s.id); drawStroke($('#sbCanvas').getContext('2d'), s);
+    SK.pend.push(s); skSave({ pend: SK.pend.map(({ p, ...x }) => x) }); renderDoodleInfo(); skFlush(); animate();
+  };
+  live.addEventListener('pointerdown', (e) => {
+    if (pid !== null || !SK.loaded || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault(); pid = e.pointerId; try { live.setPointerCapture(pid); } catch (er) {}
+    clearCtx(live); begin(at(e)); drawStroke(clearCtx(live), SK.live);
+  });
+  live.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== pid || !SK.live) return; e.preventDefault();
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const ev of evs.length ? evs : [e]) {
+      const q = at(ev), l = SK.live.p[SK.live.p.length - 1];
+      if (Math.hypot(q[0] - l[0], q[1] - l[1]) < 3) continue;
+      SK.live.p.push(q);
+      if (SK.live.p.length >= 800) { const c = SK.live.color, w = SK.live.w; finish(); begin(q); SK.live.color = c; SK.live.w = w; }
+    }
+    drawStroke(clearCtx(live), SK.live);
+  });
+  const end = (e) => { if (e.pointerId !== pid) return; pid = null; finish(); };
+  live.addEventListener('pointerup', end); live.addEventListener('pointercancel', end);
+}
+async function skFlush() {
+  if (SK.sending || !SK.pend.length || !couple || couple.local) return; SK.sending = true;
+  try {
+    while (SK.pend.length) {
+      const s = SK.pend[0];
+      try { await api('POST', { action: 'stroke', who: s.who, page: s.page, id: s.id, color: s.color, w: s.w, pts: s.pts, dur: s.dur }); s.pending = false; }
+      catch (e) {
+        if (e.status === 409) { toast('This page is full. Turn the page for a fresh one.'); SK.strokes = SK.strokes.filter((x) => x.id !== s.id); SK.ids.delete(s.id); redraw(); }
+        else if (e.status !== 400) break; // offline or the server is busy: keep it and try again
+      }
+      SK.pend.shift(); skSave({ pend: SK.pend.map(({ p, ...x }) => x) });
+    }
+  } finally { SK.sending = false; }
+}
+$('#sbUndo').addEventListener('click', () => {
+  const mineS = SK.strokes.filter((s) => s.who === me()), s = mineS[mineS.length - 1]; if (!s) return;
+  SK.strokes = SK.strokes.filter((x) => x !== s); SK.ids.delete(s.id); redraw();
+  const pi = SK.pend.indexOf(s);
+  if (pi >= 0) { SK.pend.splice(pi, 1); skSave({ pend: SK.pend.map(({ p, ...x }) => x) }); return; }
+  api('POST', { action: 'unstroke', who: me(), page: s.page || SK.page, id: s.id }).catch(() => { SK.strokes.push(s); SK.ids.add(s.id); redraw(); toast('Couldn\'t take that line back. Check the connection.'); });
+});
+$('#sbTurn').addEventListener('click', async () => {
+  if (!SK.strokes.length) return;
+  if (!confirm(`Turn the page? Page ${SK.page} goes into your keepsake, and you and ${nm(them())} start a fresh one.`)) return;
+  await skFlush();
+  try { await api('POST', { action: 'turn', who: me(), page: SK.page }); await loadDoodle(false); toast(`A fresh page. Page ${SK.page - 1} is in your keepsake.`); }
+  catch (e) { toast('Couldn\'t turn the page. Check the connection and try again.'); }
+});
+
+// ----- the pet love book -----
+const PAW = '<svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="26" rx="8" ry="6.5"/><ellipse cx="10.5" cy="17" rx="3.2" ry="4.2"/><ellipse cx="16.5" cy="11" rx="3.2" ry="4.4"/><ellipse cx="23.5" cy="11" rx="3.2" ry="4.4"/><ellipse cx="29.5" cy="17" rx="3.2" ry="4.2"/></svg>';
+const ORN = [
+  '<path d="M20 30c-7-5-11-8.5-11-13 0-3 2.3-5.5 5.2-5.5 2.4 0 4.2 1.4 5.8 3.6 1.6-2.2 3.4-3.6 5.8-3.6 2.9 0 5.2 2.5 5.2 5.5 0 4.5-4 8-11 13z"/>',
+  PAW.replace(/^<svg[^>]*>|<\/svg>$/g, ''),
+  '<path d="M20 6l3.6 8.6 9.2.8-7 6 2.2 9-8-4.8-8 4.8 2.2-9-7-6 9.2-.8z"/>',
+  '<path d="M9 16a4 4 0 1 1 5-5l12 12a4 4 0 1 1-5 5zM14 11l12 12"/>',
+  '<path d="M6 20c5-7 14-9 22-3l5-5v16l-5-5c-8 6-17 4-22-3z"/><circle cx="12" cy="19" r="1"/>',
+  '<circle cx="20" cy="20" r="3.5"/><path d="M20 16.5c-2-6 2-9 0-11M20 23.5c2 6-2 9 0 11M16.5 20c-6 2-9-2-11 0M23.5 20c6-2 9 2 11 0M17.5 17.5c-4-4-1-8-4-9M22.5 22.5c4 4 1 8 4 9"/>',
+];
+const dayHash = (k) => { let h = 7; for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+function polHTML(day, w, opts = {}) {
+  const p = petOf(day, w), h = dayHash(day + w), r = ((h % 7) - 3) * 0.9 + (w === me() ? -0.8 : 0.8), tr = (h % 9) - 4, tc = TAPES[h % TAPES.length];
+  const who = w === me() ? 'Yours' : nm(them());
+  const style = `style="--r:${r.toFixed(1)}deg;--tr:${tr}deg;--tc:${tc}"`;
+  if (!p) {
+    if (opts.add) return `<figure class="pol empty${SK.upl ? ' wait' : ''}" ${style}><i class="tape"></i><button class="ph" id="sbAdd">${PAW}<span>${SK.upl ? 'Developing…' : 'Add today\'s photo'}</span></button><figcaption><span class="pw">${escH(who)}</span></figcaption></figure>`;
+    return `<figure class="pol empty" ${style}><i class="tape"></i><div class="ph">${PAW}<span>${escH(nm(them()))}'s photo will be tucked in here</span></div><figcaption><span class="pw">${escH(who)}</span></figcaption></figure>`;
+  }
+  const k = `${day}|${w}|${p.at}`, dev = SK.dev.has(k) ? ' dev' : '', label = `Open ${w === me() ? 'your' : escH(nm(them())) + "'s"} photo larger`;
+  return `<figure class="pol${dev}${SK.upl && w === me() ? ' wait' : ''}" ${style} data-k="${escH(k)}"><i class="tape"></i><button class="ph" data-day="${day}" data-who="${w}" aria-label="${label}"><img alt="" data-src="${escH(k)}"></button><figcaption>${escH(p.caption)}<span class="pw">${escH(who)}</span></figcaption></figure>`;
+}
+function renderPets() {
+  if (!couple || couple.local) return;
+  const mineP = petOf(tkey, me()), theirP = petOf(tkey, them()), st = skStore(), seenP = st.seenP || [];
+  if (theirP && !seenP.includes(tkey + '|' + theirP.at)) { SK.dev.add(`${tkey}|${them()}|${theirP.at}`); skSave({ seenP: [...seenP.slice(-60), tkey + '|' + theirP.at] }); }
+  const both = mineP && theirP;
+  $('#sbToday').innerHTML = polHTML(tkey, me(), { add: true }) + polHTML(tkey, them()) + (both ? '<p class="sbboth">Both of today\'s pets are in the book ♡</p>' : '');
+  $('#sbCapRow').hidden = !mineP;
+  if (mineP && document.activeElement !== $('#sbCap')) $('#sbCap').value = mineP.caption;
+  const days = [...new Set(petList.filter((p) => p.day < tkey).map((p) => p.day))].sort().reverse();
+  $('#sbBook').innerHTML = days.length ? days.map((d) => {
+    const n = dayNo(d), h = dayHash(d), lbl = (n >= 1 && n <= 99 ? `Day ${n} · ` : '') + parse(d).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    return `<section class="sbpage" aria-label="${escH(lbl)}"><p class="sbday">${escH(lbl)}</p><svg class="sborn" viewBox="0 0 40 40" style="--r:${(h % 21) - 10}deg" aria-hidden="true">${ORN[h % ORN.length]}</svg>${[me(), them()].filter((w) => petOf(d, w)).map((w) => polHTML(d, w)).join('')}</section>`;
+  }).join('') : '<p class="sbempty">Each day\'s photos settle here as a page of their own, newest first.</p>';
+  if (both && !(st.both || []).includes(tkey)) { skSave({ both: [...(st.both || []).slice(-30), tkey] }); setTimeout(() => pawBurst($('#sbToday')), 500); }
+  fillImgs(document.querySelectorAll('#face-sketch img[data-src]'));
+  renderDots();
+}
+async function petSrcs(list, full) {
+  const out = new Map(), need = [], ck = (p) => `/__pet/${full ? 'f' : 't'}/${p.day}/${p.who}/${p.at}`;
+  let cache = null; try { cache = 'caches' in window ? await caches.open('od-pets') : null; } catch (e) {}
+  for (const p of list) {
+    const k = ck(p); if (SK.thumbs.has(k)) { out.set(k, SK.thumbs.get(k)); continue; }
+    if (cache) { try { const m = await cache.match(k); if (m) { const t = await m.text(); SK.thumbs.set(k, t); out.set(k, t); continue; } } catch (e) {} }
+    need.push(p);
+  }
+  const days = [...new Set(need.map((p) => p.day))], per = full ? 1 : 12;
+  for (let i = 0; i < days.length; i += per) {
+    const r = await fetch('/api/couple', { headers: { 'x-couple': couple.code, 'x-part': 'pets', 'x-days': days.slice(i, i + per).join(','), ...(full ? { 'x-size': 'full' } : {}) } });
+    if (!r.ok) break;
+    for (const q of (await r.json()).pets || []) {
+      if (!/^data:image\/(jpeg|webp|png);base64,/.test(q.src || '')) continue;
+      const k = ck(q); SK.thumbs.set(k, q.src); out.set(k, q.src);
+      if (cache) cache.put(k, new Response(q.src)).catch(() => {});
+    }
+  }
+  return out;
+}
+async function fillImgs(imgs) {
+  const list = [...imgs].map((im) => { const [day, who, at] = im.dataset.src.split('|'); return { im, day, who, at: +at }; });
+  if (!list.length) return;
+  const got = await petSrcs(list, false);
+  for (const x of list) { const s = got.get(`/__pet/t/${x.day}/${x.who}/${x.at}`); if (s) x.im.src = s; }
+}
+function pawBurst(el) {
+  buzz([14, 50, 22]); if (calm.matches || !el) return;
+  const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  for (let i = 0; i < 12; i++) {
+    const s = document.createElement('div'); s.className = 'paw';
+    s.innerHTML = i % 3 ? PAW.replace('<svg ', `<svg fill="${i % 2 ? '#C0566B' : '#C99B4A'}" `) : `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#C0566B" d="M12 21c-6-4.6-9-7.7-9-11.2C3 7 5.1 5 7.6 5c1.8 0 3.3 1 4.4 2.6C13.1 6 14.6 5 16.4 5 18.9 5 21 7 21 9.8c0 3.5-3 6.6-9 11.2z"/></svg>`;
+    const a = (i / 12) * Math.PI * 2, d = 90 + Math.random() * 50;
+    s.style.left = (cx - 12) + 'px'; s.style.top = (cy - 12) + 'px';
+    s.style.setProperty('--x', Math.cos(a) * d + 'px'); s.style.setProperty('--y', (Math.sin(a) * d - 40) + 'px'); s.style.setProperty('--r', (Math.random() * 60 - 30) + 'deg');
+    document.body.append(s); setTimeout(() => s.remove(), 1400);
+  }
+}
+async function shrink(file, max, q) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error('unreadable')); im.src = url; });
+    const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.max(1, Math.round(img.naturalWidth * sc)), h = Math.max(1, Math.round(img.naturalHeight * sc));
+    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+    return { src: c.toDataURL('image/jpeg', q), w, h };
+  } finally { URL.revokeObjectURL(url); }
+}
+$('#sbToday').addEventListener('click', (e) => {
+  if (e.target.closest('#sbAdd')) { if (!SK.upl) $('#sbFile').click(); return; }
+  const b = e.target.closest('button.ph[data-day]'); if (b) openLight(b.dataset.day, b.dataset.who, b);
+});
+$('#sbBook').addEventListener('click', (e) => { const b = e.target.closest('button.ph[data-day]'); if (b) openLight(b.dataset.day, b.dataset.who, b); });
+$('#sbChange').addEventListener('click', () => { if (!SK.upl) $('#sbFile').click(); });
+$('#sbRemove').addEventListener('click', async () => {
+  if (!confirm('Take today\'s photo out of the book?')) return;
+  try { await api('POST', { action: 'unpet', who: me(), day: tkey }); petList = petList.filter((p) => !(p.day === tkey && p.who === me())); renderPets(); }
+  catch (e) { toast('Couldn\'t take it out. Check the connection and try again.'); }
+});
+$('#sbFile').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || SK.upl) return;
+  SK.upl = true; renderPets();
+  try {
+    let big = await shrink(f, 1280, 0.82); if (big.src.length > 1400000) big = await shrink(f, 1024, 0.68);
+    const th = await shrink(f, 480, 0.74), old = petOf(tkey, me()), caption = old ? old.caption : '';
+    const j = await api('POST', { action: 'pet', who: me(), day: tkey, img: big.src, thumb: th.src, w: big.w, h: big.h, caption });
+    petList = petList.filter((p) => !(p.day === tkey && p.who === me())).concat([{ day: tkey, who: me(), caption, at: j.at, w: big.w, h: big.h }]);
+    SK.thumbs.set(`/__pet/t/${tkey}/${me()}/${j.at}`, th.src); SK.dev.add(`${tkey}|${me()}|${j.at}`);
+    buzz(16);
+  } catch (err) {
+    toast(err && err.status === 400 ? 'That picture couldn\'t be used. Try another one.' : err && err.status ? 'Couldn\'t save the photo. Try again in a moment.' : 'That picture couldn\'t be read, or the connection dropped. Try again.');
+  } finally { SK.upl = false; renderPets(); }
+  if (petOf(tkey, me()) && !$('#sbCap').value) setTimeout(() => $('#sbCap').focus({ preventScroll: true }), 300);
+});
+async function saveCaption() {
+  const p = petOf(tkey, me()), v = $('#sbCap').value.trim().slice(0, 140); if (!p || v === p.caption) return;
+  try { const j = await api('POST', { action: 'pet', who: me(), day: tkey, caption: v }); const old = `/__pet/t/${tkey}/${me()}/${p.at}`; p.caption = v; p.at = j.at; if (SK.thumbs.has(old)) SK.thumbs.set(`/__pet/t/${tkey}/${me()}/${j.at}`, SK.thumbs.get(old)); renderPets(); }
+  catch (e) { toast('Couldn\'t save the caption. Check the connection.'); }
+}
+$('#sbCap').addEventListener('change', saveCaption);
+$('#sbCap').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#sbCap').blur(); } });
+let lightFrom = null;
+async function openLight(day, w, from) {
+  const p = petOf(day, w); if (!p) return; lightFrom = from;
+  const im = $('#sbLightImg'), t = `/__pet/t/${day}/${w}/${p.at}`;
+  im.src = SK.thumbs.get(t) || ''; im.alt = `${w === me() ? 'Your' : nm(them()) + "'s"} pet, ${parse(day).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`;
+  $('#sbLightCap').textContent = p.caption || (w === me() ? 'Yours' : nm(them()));
+  $('#sbLight').hidden = false; $('#sbLightClose').focus();
+  try { const got = await petSrcs([{ day, who: w, at: p.at }], true), s = got.get(`/__pet/f/${day}/${w}/${p.at}`); if (s && !$('#sbLight').hidden) im.src = s; } catch (e) {}
+}
+function closeLight() { $('#sbLight').hidden = true; if (lightFrom && lightFrom.isConnected) lightFrom.focus(); }
+$('#sbLightClose').addEventListener('click', closeLight);
+$('#sbLight').addEventListener('click', (e) => { if (e.target === $('#sbLight')) closeLight(); });
+$('#sbLight').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLight(); if (e.key === 'Tab') { e.preventDefault(); $('#sbLightClose').focus(); } });
+
+// ----- in the keepsake -----
+function doodleSVG(strokes) {
+  return `<svg viewBox="0 0 ${PW} ${PH}" role="img" aria-label="A doodle page">${strokes.filter((s) => hexOk(s.color)).map((s) => `<path d="${pathD(parsePts(s.pts))}" fill="none" stroke="${s.color}" stroke-width="${+s.w}" stroke-linecap="round" stroke-linejoin="round"${s.w >= 30 ? ' opacity=".3" style="mix-blend-mode:multiply"' : ''}/>`).join('')}</svg>`;
+}
+async function keepSketch(K, foot) {
+  if (!couple || couple.local) return;
+  // pets into each day of the book
+  for (const box of K.querySelectorAll('.kpets[data-day]')) {
+    const d = box.dataset.day;
+    box.innerHTML = [me(), them()].filter((w) => petOf(d, w)).map((w) => { const p = petOf(d, w); return `<figure><img alt="${escH(w === me() ? 'Your pet' : nm(them()) + "'s pet")}" data-src="${escH(`${d}|${w}|${p.at}`)}"><figcaption>${escH(p.caption)}<small>${escH(w === me() ? 'Yours' : nm(them()))}</small></figcaption></figure>`; }).join('');
+  }
+  fillImgs(K.querySelectorAll('.kpets img[data-src]')).catch(() => {});
+  try {
+    const j = await doodleGet(0, 0), pages = (j.pages || []).filter((p) => p.count);
+    if (!pages.length) return;
+    const sec = document.createElement('section'); sec.className = 'ksheet';
+    sec.innerHTML = '<h3 class="kh">Our doodle pages</h3><div class="kdoods"></div>';
+    K.insertBefore(sec, foot);
+    for (const p of pages) {
+      const strokes = p.page === j.page ? j.strokes.filter((s) => !s.gone) : (await doodleGet(p.page, 0)).strokes.filter((s) => !s.gone);
+      const f = document.createElement('figure'); f.innerHTML = doodleSVG(strokes) + `<figcaption>Page ${p.page}${p.turned ? ` · turned ${new Date(p.turned).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}` : ' · still open'}</figcaption>`;
+      sec.querySelector('.kdoods').append(f);
+    }
+  } catch (e) {}
+}
+
 // ---------- the cube ----------
-const RING = ['day', 'calendar', 'together', 'play', 'sky'], FACE_NAME = { day: 'The day', calendar: 'Our calendar', together: 'Together', play: 'Play', sky: 'The sky', charts: 'Our charts', base: 'Keepsake and settings' };
+const RING = ['day', 'calendar', 'together', 'play', 'sketch', 'sky'], FACE_NAME = { day: 'The day', calendar: 'Our calendar', together: 'Together', play: 'Play', sketch: 'Sketchbook', sky: 'The sky', charts: 'Our charts', base: 'Keepsake and settings' };
 let face = 'day', turning = false;
 const faceScroll = {};
 function markFace() {
@@ -1488,6 +1929,7 @@ function markFace() {
   document.body.classList.toggle('slim', face !== 'day');
   document.body.classList.toggle('nofoot', face !== 'day' && face !== 'base');
   if (face !== 'play') playPoll(false);
+  if (face !== 'sketch') skPoll(false);
   renderDots();
 }
 function dir(from, to) {
@@ -1519,6 +1961,7 @@ function afterTurn(to) {
   if (to === 'calendar') setTimeout(renderPrint, 40);
   if (to === 'day' && sel === tkey) renderPad();
   if (to === 'play') openPlay();
+  if (to === 'sketch') openSketch();
 }
 function B_focus(to) { try { $('#face-' + to).focus({ preventScroll: true }); } catch (e) {} }
 function renderDots() {
@@ -1530,13 +1973,14 @@ function renderDots() {
   let skyNote = false; try { const q = moonQuarters()[tkey]; skyNote = q === 'full' || q === 'new'; } catch (e) {}
   dot('sky', face !== 'sky' && skyNote);
   dot('play', face !== 'play' && cribNeedsMe());
+  dot('sketch', face !== 'sketch' && skNeedsLook());
   for (const f of ['calendar', 'charts', 'base']) dot(f, false);
 }
 for (const b of document.querySelectorAll('#facebar button')) b.addEventListener('click', () => turn(b.dataset.go));
 // swipe left/right turns the ring; never from the drawing pad, the breath circle, a chart wheel or a field
 {
   let sx = 0, sy = 0, ok = false;
-  $('#cube').addEventListener('touchstart', (e) => { const t = e.touches[0]; ok = e.touches.length === 1 && !e.target.closest('#pad,#breath,.wheel,input,textarea,select,.grid,#cbHand,.cbshow'); sx = t.clientX; sy = t.clientY; }, { passive: true });
+  $('#cube').addEventListener('touchstart', (e) => { const t = e.touches[0]; ok = e.touches.length === 1 && !e.target.closest('#pad,#breath,.wheel,input,textarea,select,.grid,#cbHand,.cbshow,#sbLive'); sx = t.clientX; sy = t.clientY; }, { passive: true });
   $('#cube').addEventListener('touchend', (e) => {
     if (!ok) return; ok = false; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
     if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
@@ -1544,7 +1988,7 @@ for (const b of document.querySelectorAll('#facebar button')) b.addEventListener
     turn(RING[(i + (dx < 0 ? 1 : RING.length - 1)) % RING.length]);
   }, { passive: true });
 }
-// the overview: all six faces as cards
+// the overview: all eight faces as cards
 function openOverview() {
   const sum = {};
   try {
@@ -1556,6 +2000,7 @@ function openOverview() {
     const ch = charts(), pf = ch[me()] && SKY.profection(ch[me()], today);
     sum.charts = pf ? `Your ${pf.houseName.replace(' ', '-')} year, ruled by ${THE(pf.lord)}` : ch.comp ? 'Both charts and your composite' : 'Add birth details to draw them';
     sum.base = 'Your book of days, sharing, dates';
+    sum.sketch = couple.local ? 'Doodles and the pet love book' : skSummary();
     const gb = gameBrief;
     const sc = gb ? ` · you ${gb.pegs[me()]}, ${nm(them())} ${gb.pegs[them()]}` : '';
     sum.play = !gb ? 'Cribbage, live or a move at a time' : gb.phase === 'done' ? `${gb.winner === me() ? 'You' : nm(them())} won game ${gb.n || ''}`.trim()

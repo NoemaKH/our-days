@@ -1,7 +1,7 @@
 // One endpoint for everything. The couple code is a bearer secret: it travels in the
 // x-couple header (never a query string, so it stays out of request logs) and only its
 // SHA-256 hash is stored.
-import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark, putTouch, getLetter, putLetter, hold, putThanks, getGame, putGame, seeGame } from '../lib/store.js';
+import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark, putTouch, getLetter, putLetter, hold, putThanks, getGame, putGame, seeGame, getPages, currentPage, getStrokes, lastDrawn, putStroke, goneStroke, turnPage, petMeta, petImages, putPet, deletePet } from '../lib/store.js';
 import crypto from 'node:crypto';
 import * as CRIB from '../public/crib.js';
 
@@ -10,7 +10,34 @@ const rng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
 const W = (w) => (w === 'a' || w === 'b' ? w : '');
 // a short summary of the game for the main state (the widget and the face bar's dot use it)
 const brief = (g) => (g ? { v: g.v, phase: g.state.phase, needs: CRIB.needs(g.state), pegs: { a: g.state.pegs.a[0], b: g.state.pegs.b[0] }, back: { a: g.state.pegs.a[1], b: g.state.pegs.b[1] }, dealer: g.state.dealer, n: g.state.n, winner: g.state.winner, at: g.state.at } : null);
+// the doodle page in one line for the main state
+async function doodleBrief(id) {
+  const pages = await getPages(id); if (!pages) return null;
+  const cur = currentPage(pages), p = pages.find((x) => x.page === cur) || { count: 0 };
+  return { page: cur, count: p.count, last: await lastDrawn(id, cur), turned: pages.filter((x) => x.turned && x.count).length };
+}
 const gameOut = (g, who, extra = {}) => ({ game: g ? CRIB.view(g.state, who) : null, v: g ? g.v : 0, seen: g ? g.seen : { a: 0, b: 0 }, now: Date.now(), ...extra });
+// The sketchbook. A page is 1000 wide and 1333 tall; a stroke is up to 800 points on it.
+const PTS = /^\d{1,4},\d{1,4}( \d{1,4},\d{1,4}){0,799}$/, SID = /^[A-Za-z0-9_-]{6,24}$/, HEX = /^#[0-9A-Fa-f]{6}$/;
+const IMG = /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/]+=*$/;
+export const PAGE_MAX = 3000; // strokes on one page; past this, the page asks to be turned
+export function cleanStroke(b, now = Date.now()) {
+  if (!b || !W(b.who) || !SID.test(b.id || '') || !HEX.test(b.color || '') || typeof b.pts !== 'string' || !PTS.test(b.pts)) return null;
+  const page = Math.floor(+b.page), w = Math.floor(+b.w);
+  if (!(page >= 1) || !(w >= 2 && w <= 60)) return null;
+  return { page, id: b.id, who: b.who, color: b.color, w, pts: b.pts, dur: Math.max(0, Math.min(60000, Math.floor(+b.dur) || 0)), at: now };
+}
+export function cleanPet(b, now = Date.now()) {
+  if (!b || !W(b.who) || !DAY.test(b.day || '')) return null;
+  // today on any phone on earth: no later than tomorrow in UTC
+  if (Date.parse(b.day + 'T00:00:00Z') > now + 864e5) return null;
+  const caption = str(b.caption, 140);
+  if (b.img == null) return { day: b.day, who: b.who, caption, at: now };
+  if (typeof b.img !== 'string' || typeof b.thumb !== 'string' || b.img.length > 1500000 || b.thumb.length > 200000 || !IMG.test(b.img) || !IMG.test(b.thumb)) return null;
+  const w = Math.floor(+b.w) || 0, h = Math.floor(+b.h) || 0;
+  if (w < 1 || h < 1 || w > 4096 || h > 4096) return null;
+  return { day: b.day, who: b.who, img: b.img, thumb: b.thumb, caption, w, h, at: now };
+}
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 export function cleanSettings(s) {
@@ -84,11 +111,24 @@ export default async function handler(req, res) {
       if (g && who && Date.now() - (g.seen[who] || 0) > 8000) { g.seen[who] = Date.now(); await seeGame(id, who, g.seen[who]); }
       return res.status(200).json(gameOut(g, who));
     }
+    if (req.method === 'GET' && req.headers['x-part'] === 'doodle') {
+      const pages = await getPages(id);
+      if (!pages) return res.status(404).json({ error: 'not found' });
+      const cur = currentPage(pages), want = Math.floor(+req.headers['x-page']) || cur, page = want >= 1 && want <= cur ? want : cur;
+      // a phone asking about a page that has since been turned gets the whole new page, not a delta
+      const since = page === want ? Math.max(0, Math.floor(+req.headers['x-since']) || 0) : 0;
+      return res.status(200).json({ page: cur, shown: page, pages, strokes: await getStrokes(id, page, since), full: !since, now: Date.now() });
+    }
+    if (req.method === 'GET' && req.headers['x-part'] === 'pets') {
+      const days = String(req.headers['x-days'] || '').split(',').filter((d) => DAY.test(d)).slice(0, 120);
+      if (!(await getPages(id))) return res.status(404).json({ error: 'not found' });
+      return res.status(200).json({ pets: days.length ? await petImages(id, days, req.headers['x-size'] === 'full') : [] });
+    }
     if (req.method === 'GET') {
       const c = await getCouple(id);
       if (!c) return res.status(404).json({ error: 'not found' });
       const touches = {}, kinds = {}; for (const t of c.touches || []) { touches[t.who] = Number(t.at) || 0; kinds[t.who] = t.kind || 'beat'; }
-      return res.status(200).json({ settings: c.settings, marks: c.marks, touches, touchKinds: kinds, thanks: c.thanks || [], letters: shapeLetters(c.letters), game: brief(await getGame(id)), shared: hasDb, now: Date.now() });
+      return res.status(200).json({ settings: c.settings, marks: c.marks, touches, touchKinds: kinds, thanks: c.thanks || [], letters: shapeLetters(c.letters), game: brief(await getGame(id)), doodle: await doodleBrief(id), pets: await petMeta(id), shared: hasDb, now: Date.now() });
     }
     if (req.method !== 'POST' || !req.body) return res.status(405).json({ error: 'method' });
     const a = req.body.action;
@@ -152,6 +192,44 @@ export default async function handler(req, res) {
       if (!nv) return res.status(409).json(gameOut(await getGame(id), who, { error: 'moved on' }));
       const seen = g ? g.seen : { a: 0, b: 0 }; seen[who] = Date.now(); await seeGame(id, who, seen[who]);
       return res.status(200).json(gameOut({ state: next, v: nv, seen }, who));
+    }
+    if (a === 'stroke') {
+      const x = cleanStroke(req.body);
+      if (!x) return res.status(400).json({ error: 'bad stroke' });
+      const pages = await getPages(id);
+      if (!pages) return res.status(404).json({ error: 'not found' });
+      // a stroke lands on the page it was drawn on, even if that page was turned while it was on its way
+      if (x.page > currentPage(pages)) return res.status(400).json({ error: 'no such page' });
+      const pg = pages.find((p) => p.page === x.page);
+      if (pg && pg.count >= PAGE_MAX) return res.status(409).json({ error: 'page full', page: currentPage(pages) });
+      await putStroke(id, x);
+      return res.status(200).json({ ok: true, at: x.at, page: currentPage(pages) });
+    }
+    if (a === 'unstroke') {
+      const page = Math.floor(+req.body.page);
+      if (!W(req.body.who) || !(page >= 1) || !SID.test(req.body.id || '')) return res.status(400).json({ error: 'bad stroke' });
+      return (await goneStroke(id, page, req.body.id, req.body.who, Date.now())) ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'not yours or not there' });
+    }
+    if (a === 'turn') {
+      const page = Math.floor(+req.body.page), who = W(req.body.who);
+      if (!who || !(page >= 1)) return res.status(400).json({ error: 'bad page' });
+      const pages = await getPages(id);
+      if (!pages) return res.status(404).json({ error: 'not found' });
+      const cur = currentPage(pages), pg = pages.find((p) => p.page === page);
+      if (page !== cur) return res.status(200).json({ page: cur }); // already turned by the other phone
+      if (!pg || !pg.count) return res.status(409).json({ error: 'blank page', page: cur });
+      await turnPage(id, page, who, Date.now());
+      return res.status(200).json({ page: page + 1 });
+    }
+    if (a === 'pet') {
+      const p = cleanPet(req.body);
+      if (!p) return res.status(400).json({ error: 'bad photo' });
+      return (await putPet(id, p)) ? res.status(200).json({ ok: true, at: p.at }) : res.status(404).json({ error: 'not found' });
+    }
+    if (a === 'unpet') {
+      if (!DAY.test(req.body.day || '') || !W(req.body.who)) return res.status(400).json({ error: 'bad photo' });
+      await deletePet(id, req.body.day, req.body.who);
+      return res.status(200).json({ ok: true });
     }
     return res.status(400).json({ error: 'unknown action' });
   } catch (e) {

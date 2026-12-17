@@ -84,4 +84,43 @@ ok(!s.settings.births.a, 'a bad time zone is refused');
   { const b = await gget('b'); ok(b.game.last && b.game.last.setAside && b.game.last.by === 'a' && b.game.last.n === 1, "the other phone is told who set the game aside"); }
   ok((await gm('c', { type: 'new' }, g.v)).status === 400, 'a bad player is refused');
 }
+// the sketchbook: a shared doodle page and the pet love book
+{
+  const post = (b) => call('POST', b, code), dget = async (page, since) => (await fetch(base, { headers: { 'x-couple': code, 'x-part': 'doodle', ...(page ? { 'x-page': String(page) } : {}), ...(since ? { 'x-since': String(since) } : {}) } })).json();
+  let d = await dget(); ok(d.page === 1 && d.strokes.length === 0 && d.pages.length === 1, 'the doodle book opens on a blank page 1');
+  ok((await post({ action: 'turn', who: 'a', page: 1 })).status === 409, 'a blank page cannot be turned');
+  ok((await post({ action: 'stroke', who: 'a', page: 1, id: 'abc123', color: '#14386B', w: 6, pts: '10,10 200,300 400,500', dur: 800 })).status === 200, 'a stroke saves');
+  ok((await post({ action: 'stroke', who: 'a', page: 1, id: 'abc123', color: '#14386B', w: 6, pts: '10,10 20,20' })).status === 200 && (await dget()).strokes.length === 1, 'sending the same stroke twice keeps one');
+  ok((await post({ action: 'stroke', who: 'b', page: 1, id: 'ben001', color: 'red', w: 6, pts: '1,1 2,2' })).status === 400, 'a colour that is not a hex code is refused');
+  ok((await post({ action: 'stroke', who: 'b', page: 1, id: 'ben001', color: '#C0566B', w: 6, pts: '1,1 2,2"><script>' })).status === 400, 'points that are not numbers are refused');
+  ok((await post({ action: 'stroke', who: 'b', page: 1, id: 'ben001', color: '#C0566B', w: 6, pts: Array(801).fill('5,5').join(' ') })).status === 400, 'a stroke of more than 800 points is refused');
+  ok((await post({ action: 'stroke', who: 'b', page: 7, id: 'ben001', color: '#C0566B', w: 6, pts: '1,1 2,2' })).status === 400, 'a stroke for a page that is not open yet is refused');
+  ok((await post({ action: 'stroke', who: 'b', page: 1, id: 'ben001', color: '#C0566B', w: 12, pts: '500,500 600,700' })).status === 200, "Ben's stroke saves");
+  d = await dget(); const t0 = d.now;
+  ok(d.strokes.length === 2 && d.strokes.map((x) => x.who).join('') === 'ab' && d.strokes[0].dur === 800, 'both strokes come back in order, with how long they took');
+  r = await call('GET', null, code); s = await r.json(); ok(s.doodle && s.doodle.page === 1 && s.doodle.count === 2 && s.doodle.last.b > 0 && s.doodle.last.a > 0, 'the main state says the page and when each of you last drew');
+  ok((await post({ action: 'unstroke', who: 'a', page: 1, id: 'ben001' })).status === 404, "you can't take back the other's stroke");
+  ok((await post({ action: 'unstroke', who: 'b', page: 1, id: 'ben001' })).status === 200, 'you can take back your own');
+  d = await dget(1, t0 - 5000); ok(d.strokes.some((x) => x.id === 'ben001' && x.gone) && !d.full, 'a delta since then carries the undo');
+  d = await dget(); ok(d.strokes.length === 1 && d.full, 'a full read leaves the undone stroke out');
+  r = await post({ action: 'turn', who: 'b', page: 1 }); ok(r.status === 200 && (await r.json()).page === 2, 'turning the page opens page 2');
+  r = await post({ action: 'turn', who: 'a', page: 1 }); ok(r.status === 200 && (await r.json()).page === 2, 'the other phone turning the same page at once opens nothing more');
+  d = await dget(); ok(d.page === 2 && d.strokes.length === 0 && d.pages[0].turned > 0 && d.pages[0].by === 'b' && d.pages[0].count === 1, 'page 1 is kept, turned by Ben, and page 2 is blank');
+  d = await dget(1); ok(d.shown === 1 && d.strokes.length === 1 && d.full, 'a turned page can still be read whole (for the keepsake)');
+  ok((await post({ action: 'stroke', who: 'a', page: 1, id: 'late01', color: '#14386B', w: 6, pts: '30,30 40,40' })).status === 200, 'a stroke drawn just before the page turned still lands on that page');
+  // pets
+  const px = 'data:image/jpeg;base64,' + Buffer.from('fake-jpeg-bytes').toString('base64');
+  const tk = new Date().toISOString().slice(0, 10);
+  ok((await post({ action: 'pet', who: 'a', day: tk, img: px, thumb: px, w: 800, h: 1000, caption: 'Pip in the sun' })).status === 200, "Ada's pet photo saves");
+  ok((await post({ action: 'pet', who: 'b', day: tk, img: 'data:text/html;base64,PHNjcmlwdD4=', thumb: px, w: 8, h: 8 })).status === 400, 'something that is not a picture is refused');
+  ok((await post({ action: 'pet', who: 'b', day: tk, img: 'data:image/jpeg;base64,' + 'A'.repeat(1500001), thumb: px, w: 8, h: 8 })).status === 400, 'a photo over the size limit is refused');
+  ok((await post({ action: 'pet', who: 'b', day: '2099-01-01', img: px, thumb: px, w: 8, h: 8 })).status === 400, 'a photo for a day far in the future is refused');
+  r = await call('GET', null, code); const rawS = await r.text(); s = JSON.parse(rawS);
+  ok(s.pets.length === 1 && s.pets[0].caption === 'Pip in the sun' && !rawS.includes('base64'), 'the main state lists the photo without carrying the picture');
+  ok((await post({ action: 'pet', who: 'a', day: tk, caption: 'Pip, sun-drunk' })).status === 200, 'a caption can be changed without sending the photo again');
+  const pg = async (days, full) => (await fetch(base, { headers: { 'x-couple': code, 'x-part': 'pets', 'x-days': days, ...(full ? { 'x-size': 'full' } : {}) } })).json();
+  let p = await pg(tk); ok(p.pets.length === 1 && p.pets[0].src === px && p.pets[0].who === 'a', 'the picture comes on asking for its day');
+  ok((await post({ action: 'unpet', who: 'a', day: tk })).status === 200 && (await pg(tk)).pets.length === 0, 'a photo can be taken out');
+  ok((await fetch(base, { headers: { 'x-couple': 'z'.repeat(32), 'x-part': 'pets', 'x-days': tk } })).status === 404, 'pictures need the right code');
+}
 server.close(); console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

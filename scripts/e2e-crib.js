@@ -22,7 +22,7 @@ if (!m) { console.log('NO REPORT: the page script failed or the budget ran out')
 const R = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
 if (process.env.VERBOSE) console.log(JSON.stringify(R, null, 1));
 const checks = [
-  [R.barButtons === 7 && R.faceShown, 'the cube has a Play face, reached from the bar'],
+  [R.barButtons === 8 && R.faceShown, 'the cube has a Play face, reached from the bar'],
   [R.board > 240 && R.pegsAtStart === 6 && /live or one move at a time/.test(R.intro || ''), 'the board draws its holes and four pegs (with glows) at the start, with a plain invitation'],
   [R.hand6 === 6 && R.opp6 === 6 && /Choose two cards for/.test(R.status1 || '') && R.cardArt, 'dealing gives you six illustrated cards, the other hand face down'],
   [/You cut the .+, Ben the .+ (you deal|Ben deals) first/.test(R.cut || ''), 'the first hand says who cut what and who deals'],
@@ -43,7 +43,7 @@ const checks = [
   [R.done && R.winnerPeg && /Final score 121 to \d+/.test(R.doneStatus || '') && /wins?!/.test(R.winLine || '') && R.gg, 'a game plays out to 121, says who won, and offers a good-game heartbeat'],
   [/^(1-0|0-1)$/.test(R.wins || '') && R.games === 1, 'the scorecard records the game'],
   [R.game2, 'play again: a new game, the record carried on, the loser deals'],
-  [R.ovCards === 7 && /move|won|Cribbage/.test(R.ovPlay || ''), 'the overview shows seven faces with the game summarised'],
+  [R.ovCards === 8 && /move|won|Cribbage/.test(R.ovPlay || ''), 'the overview shows eight faces with the game summarised'],
   [!(R.small || []).length, 'every game button is at least 44 px tall' + ((R.small || []).length ? ': ' + R.small.join(', ') : '')],
   [!process.env.AXE || (R.axePeg === '' && R.axeShow === ''), 'axe: no accessibility violations mid-play or at the show' + (process.env.AXE ? ' (' + R.axePeg + ' / ' + R.axeShow + ')' : ' (not run: set AXE)')],
   [/(Your deal next|Ben deals next)\./.test(R.showStatus || '') && (R.nextDealer === 'a' ? /^Your deal/.test(R.nextBtn || '') && /Your deal next/.test(R.showStatus) : /Ben deals next/.test(R.showStatus)), 'at the show, the next dealer is named, and asked on their phone'],
