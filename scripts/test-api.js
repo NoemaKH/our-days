@@ -108,6 +108,10 @@ ok(!s.settings.births.a, 'a bad time zone is refused');
   d = await dget(); ok(d.page === 2 && d.strokes.length === 0 && d.pages[0].turned > 0 && d.pages[0].by === 'b' && d.pages[0].count === 1, 'page 1 is kept, turned by Ben, and page 2 is blank');
   d = await dget(1); ok(d.shown === 1 && d.strokes.length === 1 && d.full, 'a turned page can still be read whole (for the keepsake)');
   ok((await post({ action: 'stroke', who: 'a', page: 1, id: 'late01', color: '#14386B', w: 6, pts: '30,30 40,40' })).status === 200, 'a stroke drawn just before the page turned still lands on that page');
+  // a page is also capped by the size of its lines, so it always fits in one answer
+  { const big = Array.from({ length: 800 }, (_, i) => `${1000 - (i % 900)},${1333 - (i % 1200)}`).join(' ');
+    let st = 0, n = 0; for (; n < 600; n++) { const r = await post({ action: 'stroke', who: 'a', page: 2, id: 'big' + String(n).padStart(5, '0'), color: '#14386B', w: 6, pts: big }); st = r.status; if (st !== 200) break; }
+    ok(st === 409 && n > 100 && n * big.length <= 2400000, `a page of long lines asks to be turned before it outgrows one answer (after ${n} lines)`); }
   // pets
   const px = 'data:image/jpeg;base64,' + Buffer.from('fake-jpeg-bytes').toString('base64');
   const tk = new Date().toISOString().slice(0, 10);
@@ -117,7 +121,9 @@ ok(!s.settings.births.a, 'a bad time zone is refused');
   ok((await post({ action: 'pet', who: 'b', day: '2099-01-01', img: px, thumb: px, w: 8, h: 8 })).status === 400, 'a photo for a day far in the future is refused');
   r = await call('GET', null, code); const rawS = await r.text(); s = JSON.parse(rawS);
   ok(s.pets.length === 1 && s.pets[0].caption === 'Pip in the sun' && !rawS.includes('base64'), 'the main state lists the photo without carrying the picture');
-  ok((await post({ action: 'pet', who: 'a', day: tk, caption: 'Pip, sun-drunk' })).status === 200, 'a caption can be changed without sending the photo again');
+  { const before = (await (await call('GET', null, code)).json()).pets[0].at;
+    ok((await post({ action: 'pet', who: 'a', day: tk, caption: 'Pip, sun-drunk' })).status === 200, 'a caption can be changed without sending the photo again');
+    const after = (await (await call('GET', null, code)).json()).pets[0]; ok(after.at === before && after.caption === 'Pip, sun-drunk', "a new caption keeps the photo's time, so it isn't announced as a new photo"); }
   const pg = async (days, full) => (await fetch(base, { headers: { 'x-couple': code, 'x-part': 'pets', 'x-days': days, ...(full ? { 'x-size': 'full' } : {}) } })).json();
   let p = await pg(tk); ok(p.pets.length === 1 && p.pets[0].src === px && p.pets[0].who === 'a', 'the picture comes on asking for its day');
   ok((await post({ action: 'unpet', who: 'a', day: tk })).status === 200 && (await pg(tk)).pets.length === 0, 'a photo can be taken out');

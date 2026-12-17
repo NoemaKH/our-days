@@ -20,7 +20,8 @@ const gameOut = (g, who, extra = {}) => ({ game: g ? CRIB.view(g.state, who) : n
 // The sketchbook. A page is 1000 wide and 1333 tall; a stroke is up to 800 points on it.
 const PTS = /^\d{1,4},\d{1,4}( \d{1,4},\d{1,4}){0,799}$/, SID = /^[A-Za-z0-9_-]{6,24}$/, HEX = /^#[0-9A-Fa-f]{6}$/;
 const IMG = /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/]+=*$/;
-export const PAGE_MAX = 3000; // strokes on one page; past this, the page asks to be turned
+// past either of these a page asks to be turned: a whole page must stay well inside one response (Vercel caps a response at 4.5 MB)
+export const PAGE_MAX = 3000, PAGE_POINTS = 2400000; // strokes, and characters of points
 export function cleanStroke(b, now = Date.now()) {
   if (!b || !W(b.who) || !SID.test(b.id || '') || !HEX.test(b.color || '') || typeof b.pts !== 'string' || !PTS.test(b.pts)) return null;
   const page = Math.floor(+b.page), w = Math.floor(+b.w);
@@ -115,7 +116,7 @@ export default async function handler(req, res) {
       const pages = await getPages(id);
       if (!pages) return res.status(404).json({ error: 'not found' });
       const cur = currentPage(pages), want = Math.floor(+req.headers['x-page']) || cur, page = want >= 1 && want <= cur ? want : cur;
-      // a phone asking about a page that has since been turned gets the whole new page, not a delta
+      // a phone may ask about a page that has since been turned: it gets that page (shown), and page says which is open now
       const since = page === want ? Math.max(0, Math.floor(+req.headers['x-since']) || 0) : 0;
       return res.status(200).json({ page: cur, shown: page, pages, strokes: await getStrokes(id, page, since), full: !since, now: Date.now() });
     }
@@ -201,7 +202,7 @@ export default async function handler(req, res) {
       // a stroke lands on the page it was drawn on, even if that page was turned while it was on its way
       if (x.page > currentPage(pages)) return res.status(400).json({ error: 'no such page' });
       const pg = pages.find((p) => p.page === x.page);
-      if (pg && pg.count >= PAGE_MAX) return res.status(409).json({ error: 'page full', page: currentPage(pages) });
+      if (pg && (pg.count >= PAGE_MAX || pg.size + x.pts.length > PAGE_POINTS)) return res.status(409).json({ error: 'page full', page: currentPage(pages) });
       await putStroke(id, x);
       return res.status(200).json({ ok: true, at: x.at, page: currentPage(pages) });
     }
@@ -224,7 +225,7 @@ export default async function handler(req, res) {
     if (a === 'pet') {
       const p = cleanPet(req.body);
       if (!p) return res.status(400).json({ error: 'bad photo' });
-      return (await putPet(id, p)) ? res.status(200).json({ ok: true, at: p.at }) : res.status(404).json({ error: 'not found' });
+      return (await putPet(id, p)) ? res.status(200).json(p.img ? { ok: true, at: p.at } : { ok: true }) : res.status(404).json({ error: 'not found' });
     }
     if (a === 'unpet') {
       if (!DAY.test(req.body.day || '') || !W(req.body.who)) return res.status(400).json({ error: 'bad photo' });

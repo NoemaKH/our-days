@@ -364,6 +364,7 @@ footer a{color:var(--leaf)}
 .sbpaper{position:relative;aspect-ratio:3/4;width:min(100%,calc((100svh - 330px) * .75));margin:6px auto 0;border-radius:4px 4px 10px 10px;background:#FBF6E9 radial-gradient(circle,#2a24180f 1px,transparent 1.4px) 10px 10px/22px 22px;box-shadow:0 14px 28px -16px #0E1E36aa,inset 0 0 0 1px #00000012;perspective:1200px}
 .sbpaper::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,#00000008,transparent 6%,transparent 94%,#00000008);pointer-events:none}
 .sbpaper canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit}
+.sbpaper{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #sbLive{touch-action:none;cursor:crosshair}
 .sbrings{position:absolute;top:-9px;left:6%;right:6%;height:20px;background:radial-gradient(ellipse 3.4px 8px at 50% 50%,transparent 2.2px,#8d96a1 2.4px 3.4px,transparent 3.6px) 0 0/19px 20px repeat-x;pointer-events:none;filter:drop-shadow(0 1px 0 #0003)}
 .sbleaf{position:absolute;inset:0;border-radius:inherit;background:#FBF6E9 center/100% 100% no-repeat;transform-origin:50% 0;animation:leaf .75s cubic-bezier(.5,.05,.3,1) forwards;box-shadow:0 8px 18px #0003;pointer-events:none;z-index:3}

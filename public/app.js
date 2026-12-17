@@ -38,7 +38,7 @@ const meUrl = () => `${location.origin}/#me-${couple.who}-${couple.code}`;
 // ---------- api ----------
 async function api(method, body) {
   const r = await fetch('/api/couple', { method, headers: { 'content-type': 'application/json', ...(couple && couple.code ? { 'x-couple': couple.code } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  if (!r.ok) { const e = new Error('api ' + r.status); e.status = r.status; throw e; }
+  if (!r.ok) { const e = new Error('api ' + r.status); e.status = r.status; try { const j = await r.json(); if (j && j.error === 'page full') e.page = 'full'; } catch (er) {} throw e; }
   return r.json();
 }
 function cleanMark(v) { return { path: okPath(v.path) ? v.path.trim() : '', dir: v.dir === 'a' || v.dir === 'b' ? v.dir : '', note: String(v.note || '').slice(0, 2000), at: Number(v.at) || 0, dur: Math.max(0, Math.min(20000, Number(v.dur) || 0)) }; }
@@ -915,7 +915,8 @@ function openKeepsake() {
     K.append(day);
   }
   const foot = el('p', 'kfoot', 'Made with Our days, by Ousios with Claude. Your words, drawings and photos are yours; the quotes belong to their authors.'); K.append(foot);
-  keepSketch(K, foot);
+  const kp = $('#keepPrint'); kp.disabled = true; kp.textContent = 'Gathering your pages…';
+  keepSketch(K, foot).catch(() => {}).finally(() => { kp.disabled = false; kp.textContent = 'Print or save as PDF'; });
   $('#app').hidden = true; $('#facebar').hidden = true; $('#keepsake').hidden = false; scrollTo(0, 0);
 }
 $('#keepOpen').addEventListener('click', openKeepsake);
@@ -1492,7 +1493,7 @@ const INKS = [['#14386B', 'Prussian blue'], ['#B07A1E', 'Gold'], ['#2A6B4F', 'Mo
 const NIBS = [[6, 'Fine pen', 8], [16, 'Bold pen', 14], [42, 'Watercolour wash', 0]];
 const TAPES = ['#C99B4A', '#9DB8D9', '#D99AA5', '#8FBF9F', '#C9B6E4'];
 let doodleB = null, petList = [], petsKnown = false;
-const SK = { tab: 'doodle', page: 0, pages: [], strokes: [], ids: new Set(), since: 0, skew: 0, pend: [], sending: false, pollT: null, live: null, queue: [], animating: false, loaded: false, thumbs: new Map(), upl: false, dev: new Set() };
+const SK = { undone: new Set(), inflight: false, tab: 'doodle', page: 0, pages: [], strokes: [], ids: new Set(), since: 0, skew: 0, pend: [], sending: false, pollT: null, live: null, queue: [], animating: false, loaded: false, thumbs: new Map(), upl: false, dev: new Set() };
 const skStore = () => { const all = store.get(LS_SK) || {}; return (couple && all[couple.code]) || {}; };
 const skSave = (o) => { if (!couple) return; const all = store.get(LS_SK) || {}; all[couple.code] = Object.assign({}, all[couple.code] || {}, o); store.set(LS_SK, all); };
 const petOf = (day, w) => petList.find((p) => p.day === day && p.who === w) || null;
@@ -1540,7 +1541,12 @@ function openSketch() {
     $('#sbWho').textContent = 'The sketchbook needs the shared calendar, so both phones see the same page. This calendar is saved on this phone only.';
     $('#sbToday').innerHTML = '<p class="sbempty">The pet love book needs the shared calendar too.</p>'; return;
   }
-  const st = skStore(); if (Array.isArray(st.pend) && !SK.pend.length) SK.pend = st.pend.filter((x) => x && x.id && x.pts);
+  const st = skStore();
+  if (Array.isArray(st.pend) && !SK.pend.length) {
+    // lines drawn but not yet sent when the app closed: back on the page, and on their way again
+    SK.pend = st.pend.filter((x) => x && x.id && typeof x.pts === 'string' && x.who === me()).map((x) => Object.assign(x, { pending: true }));
+    for (const x of SK.pend) if (!SK.ids.has(x.id)) { SK.strokes.push(x); SK.ids.add(x.id); }
+  }
   skTab(SK.tab);
 }
 function skTab(t, focus) {
@@ -1575,7 +1581,7 @@ function buildTools() {
   $('#sbNibs').innerHTML = NIBS.map(([w, n, d]) => `<button role="radio" aria-checked="${w === SK.nib}" tabindex="${w === SK.nib ? 0 : -1}" data-nib="${w}" aria-label="${n}"${d ? '' : ' class="wash"'}><i${d ? ` style="width:${d}px;height:${d}px"` : ''}></i></button>`).join('');
 }
 function radioKeys(box, attr, set) {
-  box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) set(b.dataset[attr]); });
+  box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; set(b.dataset[attr]); const c = box.querySelector('[aria-checked="true"]'); if (c) c.focus(); });
   box.addEventListener('keydown', (e) => {
     const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault();
     const bs = [...box.querySelectorAll('button')], i = bs.findIndex((b) => b.getAttribute('aria-checked') === 'true');
@@ -1589,12 +1595,13 @@ let skDpr = 1;
 function sizeCanvas() {
   const r = $('#sbPaper').getBoundingClientRect(); if (!r.width) return;
   skDpr = Math.min(3, window.devicePixelRatio || 1);
+  let changed = false;
   for (const c of [$('#sbCanvas'), $('#sbLive')]) {
     const w = Math.round(r.width * skDpr), h = Math.round(r.height * skDpr);
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; changed = true; }
     c.getContext('2d').setTransform(w / PW, 0, 0, h / PH, 0, 0);
   }
-  redraw();
+  if (changed) redraw();
 }
 addEventListener('resize', () => { if (face === 'sketch' && SK.tab === 'doodle') sizeCanvas(); });
 const parsePts = (s) => s.split(' ').map((q) => q.split(',').map(Number));
@@ -1626,11 +1633,12 @@ function renderDoodleInfo() {
   $('#sbCanvas').setAttribute('aria-label', `The shared doodle page, page ${SK.page || 1}: ${mineN} line${mineN === 1 ? '' : 's'} by you, ${theirN} by ${nm(them())}.`);
   let lastT = 0; for (const s of SK.strokes) if (s.who === them()) lastT = Math.max(lastT, s.at || 0);
   const w = $('#sbWho'), name = escH(nm(them()));
-  if (!SK.loaded) w.textContent = 'Opening the sketchbook…';
-  else if (lastT && Date.now() - SK.skew - lastT < 20000) w.innerHTML = `<b>${name} is drawing with you.</b>`;
-  else if (lastT) w.textContent = `${nm(them())} last drew here ${skAgo(lastT)}. Add to it, anywhere.`;
-  else if (!SK.strokes.length) w.textContent = `A blank page. Draw anywhere; ${nm(them())} sees each line a moment after you lift your finger.`;
-  else w.textContent = `${nm(them())} hasn't drawn on this page yet. Their lines will appear as they draw them.`;
+  const html = !SK.loaded ? 'Opening the sketchbook…'
+    : lastT && Date.now() - SK.skew - lastT < 20000 ? `<b>${name} drew here a moment ago.</b>`
+    : lastT ? `${name} last drew here ${skAgo(lastT)}. Add to it, anywhere.`
+    : !SK.strokes.length ? `A blank page. Draw anywhere; ${name} sees each line as soon as they open this page.`
+    : `${name} hasn't drawn on this page yet. Your lines are here for them when they open it.`;
+  if (w.innerHTML !== html) w.innerHTML = html;
   if (face === 'sketch' && SK.tab === 'doodle' && lastT > (skStore().seenD || 0)) { skSave({ seenD: lastT }); renderDots(); }
 }
 async function doodleGet(page, since) {
@@ -1639,10 +1647,13 @@ async function doodleGet(page, since) {
   return r.json();
 }
 async function loadDoodle(full) {
-  const j = await doodleGet(full ? 0 : SK.page, full ? 0 : Math.max(1, SK.since - 5000));
-  takeDoodle(j);
+  if (SK.inflight && !full) return;
+  SK.inflight = true;
+  try { const j = await doodleGet(full ? 0 : SK.page, full ? 0 : Math.max(1, SK.since - 5000)); takeDoodle(j); }
+  finally { SK.inflight = false; }
 }
 function takeDoodle(j) {
+  if (SK.loaded && j.page < SK.page) return; // an answer that left before the page turned
   SK.skew = Date.now() - j.now; SK.pages = Array.isArray(j.pages) ? j.pages : [];
   if (SK.loaded && j.page !== SK.page) {
     // the page was turned (here or on the other phone): the old one leaves with a flip
@@ -1655,7 +1666,7 @@ function takeDoodle(j) {
   if (j.full) {
     const keep = SK.strokes.filter((s) => s.pending && s.page === j.page);
     SK.strokes = []; SK.ids = new Set();
-    for (const s of j.strokes) if (!s.gone) { SK.strokes.push(s); SK.ids.add(s.id); if (s.who === them() && s.at > seenD && !calm.matches) { s.wait = true; fresh.push(s); } }
+    for (const s of j.strokes) if (!s.gone && !SK.undone.has(s.id)) { SK.strokes.push(s); SK.ids.add(s.id); if (s.who === them() && s.at > seenD && !calm.matches) { s.wait = true; fresh.push(s); } }
     for (const s of keep) if (!SK.ids.has(s.id)) { SK.strokes.push(s); SK.ids.add(s.id); }
     SK.page = j.page; SK.since = j.now; SK.loaded = true;
     if (fresh.length > 40) for (const s of fresh.splice(0, fresh.length - 40)) s.wait = false;
@@ -1666,6 +1677,7 @@ function takeDoodle(j) {
   for (const s of j.strokes) {
     if (s.gone) { if (SK.ids.has(s.id)) { SK.strokes = SK.strokes.filter((x) => x.id !== s.id); SK.ids.delete(s.id); SK.queue = SK.queue.filter((x) => x.id !== s.id); again = true; } continue; }
     if (SK.ids.has(s.id)) { const x = SK.strokes.find((y) => y.id === s.id); if (x && x.pending) { x.pending = false; x.at = s.at; } continue; }
+    if (SK.undone.has(s.id)) continue;
     SK.strokes.push(s); SK.ids.add(s.id);
     if (s.who === them() && !calm.matches && !document.hidden) { s.wait = true; SK.queue.push(s); } else drawStroke($('#sbCanvas').getContext('2d'), s);
   }
@@ -1736,21 +1748,28 @@ async function skFlush() {
   try {
     while (SK.pend.length) {
       const s = SK.pend[0];
-      try { await api('POST', { action: 'stroke', who: s.who, page: s.page, id: s.id, color: s.color, w: s.w, pts: s.pts, dur: s.dur }); s.pending = false; }
-      catch (e) {
-        if (e.status === 409) { toast('This page is full. Turn the page for a fresh one.'); SK.strokes = SK.strokes.filter((x) => x.id !== s.id); SK.ids.delete(s.id); redraw(); }
+      if (s.undo) { SK.pend.shift(); api('POST', { action: 'unstroke', who: s.who, page: s.page, id: s.id }).catch(() => {}); continue; } // undone before it could leave
+      SK.flying = s;
+      try {
+        await api('POST', { action: 'stroke', who: s.who, page: s.page, id: s.id, color: s.color, w: s.w, pts: s.pts, dur: s.dur }); s.pending = false;
+        // undone while it was on its way: take it back now that it has landed
+        if (s.undo) api('POST', { action: 'unstroke', who: s.who, page: s.page, id: s.id }).catch(() => {});
+      } catch (e) {
+        if (e.status === 409) { if (!s.undo) toast(e.page === 'full' ? 'This page is full. Turn the page for a fresh one.' : 'That line couldn\'t be added.'); SK.strokes = SK.strokes.filter((x) => x.id !== s.id); SK.ids.delete(s.id); redraw(); }
         else if (e.status !== 400) break; // offline or the server is busy: keep it and try again
       }
-      SK.pend.shift(); skSave({ pend: SK.pend.map(({ p, ...x }) => x) });
+      const i = SK.pend.indexOf(s); if (i >= 0) SK.pend.splice(i, 1);
+      skSave({ pend: SK.pend.map(({ p, ...x }) => x) });
     }
-  } finally { SK.sending = false; }
+  } finally { SK.sending = false; SK.flying = null; }
 }
 $('#sbUndo').addEventListener('click', () => {
   const mineS = SK.strokes.filter((s) => s.who === me()), s = mineS[mineS.length - 1]; if (!s) return;
-  SK.strokes = SK.strokes.filter((x) => x !== s); SK.ids.delete(s.id); redraw();
+  SK.strokes = SK.strokes.filter((x) => x !== s); SK.ids.delete(s.id); SK.undone.add(s.id); SK.queue = SK.queue.filter((x) => x !== s); redraw();
+  if (s === SK.flying) { s.undo = true; return; } // still on its way: skFlush takes it back when it lands
   const pi = SK.pend.indexOf(s);
   if (pi >= 0) { SK.pend.splice(pi, 1); skSave({ pend: SK.pend.map(({ p, ...x }) => x) }); return; }
-  api('POST', { action: 'unstroke', who: me(), page: s.page || SK.page, id: s.id }).catch(() => { SK.strokes.push(s); SK.ids.add(s.id); redraw(); toast('Couldn\'t take that line back. Check the connection.'); });
+  api('POST', { action: 'unstroke', who: me(), page: s.page || SK.page, id: s.id }).catch(() => { SK.undone.delete(s.id); SK.strokes.push(s); SK.ids.add(s.id); redraw(); toast('Couldn\'t take that line back. Check the connection.'); });
 });
 $('#sbTurn').addEventListener('click', async () => {
   if (!SK.strokes.length) return;
@@ -1799,6 +1818,9 @@ function renderPets() {
   fillImgs(document.querySelectorAll('#face-sketch img[data-src]'));
   renderDots();
 }
+function forgetPet(day, w, at) {
+  for (const z of ['t', 'f']) { const k = `/__pet/${z}/${day}/${w}/${at}`; SK.thumbs.delete(k); try { caches.open('od-pets').then((c) => c.delete(k)).catch(() => {}); } catch (e) {} }
+}
 async function petSrcs(list, full) {
   const out = new Map(), need = [], ck = (p) => `/__pet/${full ? 'f' : 't'}/${p.day}/${p.who}/${p.at}`;
   let cache = null; try { cache = 'caches' in window ? await caches.open('od-pets') : null; } catch (e) {}
@@ -1837,14 +1859,16 @@ function pawBurst(el) {
     document.body.append(s); setTimeout(() => s.remove(), 1400);
   }
 }
-async function shrink(file, max, q) {
+async function loadPic(file) {
   const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error('unreadable')); im.src = url; });
-    const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.max(1, Math.round(img.naturalWidth * sc)), h = Math.max(1, Math.round(img.naturalHeight * sc));
-    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
-    return { src: c.toDataURL('image/jpeg', q), w, h };
-  } finally { URL.revokeObjectURL(url); }
+  try { return await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error('unreadable')); im.src = url; }); }
+  finally { setTimeout(() => URL.revokeObjectURL(url), 0); }
+}
+function shrink(img, max, q) {
+  const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.max(1, Math.round(img.naturalWidth * sc)), h = Math.max(1, Math.round(img.naturalHeight * sc));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  x.fillStyle = '#fffdf8'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h); // a see-through PNG lands on paper, not black
+  return { src: c.toDataURL('image/jpeg', q), w, h };
 }
 $('#sbToday').addEventListener('click', (e) => {
   if (e.target.closest('#sbAdd')) { if (!SK.upl) $('#sbFile').click(); return; }
@@ -1854,16 +1878,22 @@ $('#sbBook').addEventListener('click', (e) => { const b = e.target.closest('butt
 $('#sbChange').addEventListener('click', () => { if (!SK.upl) $('#sbFile').click(); });
 $('#sbRemove').addEventListener('click', async () => {
   if (!confirm('Take today\'s photo out of the book?')) return;
-  try { await api('POST', { action: 'unpet', who: me(), day: tkey }); petList = petList.filter((p) => !(p.day === tkey && p.who === me())); renderPets(); }
+  try {
+    const old = petOf(tkey, me());
+    await api('POST', { action: 'unpet', who: me(), day: tkey }); petList = petList.filter((p) => !(p.day === tkey && p.who === me())); renderPets();
+    if (old) forgetPet(tkey, me(), old.at);
+  }
   catch (e) { toast('Couldn\'t take it out. Check the connection and try again.'); }
 });
 $('#sbFile').addEventListener('change', async (e) => {
   const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || SK.upl) return;
   SK.upl = true; renderPets();
   try {
-    let big = await shrink(f, 1280, 0.82); if (big.src.length > 1400000) big = await shrink(f, 1024, 0.68);
-    const th = await shrink(f, 480, 0.74), old = petOf(tkey, me()), caption = old ? old.caption : '';
+    const img = await loadPic(f);
+    let big = shrink(img, 1280, 0.82); if (big.src.length > 1400000) big = shrink(img, 1024, 0.68);
+    const th = shrink(img, 480, 0.74), old = petOf(tkey, me()), caption = old ? old.caption : '';
     const j = await api('POST', { action: 'pet', who: me(), day: tkey, img: big.src, thumb: th.src, w: big.w, h: big.h, caption });
+    if (old) forgetPet(tkey, me(), old.at);
     petList = petList.filter((p) => !(p.day === tkey && p.who === me())).concat([{ day: tkey, who: me(), caption, at: j.at, w: big.w, h: big.h }]);
     SK.thumbs.set(`/__pet/t/${tkey}/${me()}/${j.at}`, th.src); SK.dev.add(`${tkey}|${me()}|${j.at}`);
     buzz(16);
@@ -1874,10 +1904,12 @@ $('#sbFile').addEventListener('change', async (e) => {
 });
 async function saveCaption() {
   const p = petOf(tkey, me()), v = $('#sbCap').value.trim().slice(0, 140); if (!p || v === p.caption) return;
-  try { const j = await api('POST', { action: 'pet', who: me(), day: tkey, caption: v }); const old = `/__pet/t/${tkey}/${me()}/${p.at}`; p.caption = v; p.at = j.at; if (SK.thumbs.has(old)) SK.thumbs.set(`/__pet/t/${tkey}/${me()}/${j.at}`, SK.thumbs.get(old)); renderPets(); }
+  try { await api('POST', { action: 'pet', who: me(), day: tkey, caption: v }); p.caption = v; if (document.activeElement !== $('#sbCap')) renderPets(); }
   catch (e) { toast('Couldn\'t save the caption. Check the connection.'); }
 }
 $('#sbCap').addEventListener('change', saveCaption);
+// saved as you type too, so leaving the app mid-word keeps it
+{ let capT = null; $('#sbCap').addEventListener('input', () => { clearTimeout(capT); capT = setTimeout(saveCaption, 1200); }); document.addEventListener('visibilitychange', () => { if (document.hidden && document.activeElement === $('#sbCap')) saveCaption(); }); }
 $('#sbCap').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#sbCap').blur(); } });
 let lightFrom = null;
 async function openLight(day, w, from) {
@@ -1899,15 +1931,22 @@ function doodleSVG(strokes) {
 }
 async function keepSketch(K, foot) {
   if (!couple || couple.local) return;
+  // photos from before day 1 or after day 99 get a sheet of their own
+  const outside = [...new Set(petList.map((p) => p.day))].filter((d) => !inJourney(d)).sort();
+  if (outside.length) {
+    const sec = document.createElement('section'); sec.className = 'ksheet';
+    sec.innerHTML = '<h3 class="kh">More from the pet love book</h3>' + outside.map((d) => `<p class="keye">${escH(parse(d).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }))}</p><div class="kpets" data-day="${d}"></div>`).join('');
+    K.insertBefore(sec, foot);
+  }
   // pets into each day of the book
   for (const box of K.querySelectorAll('.kpets[data-day]')) {
     const d = box.dataset.day;
     box.innerHTML = [me(), them()].filter((w) => petOf(d, w)).map((w) => { const p = petOf(d, w); return `<figure><img alt="${escH(w === me() ? 'Your pet' : nm(them()) + "'s pet")}" data-src="${escH(`${d}|${w}|${p.at}`)}"><figcaption>${escH(p.caption)}<small>${escH(w === me() ? 'Yours' : nm(them()))}</small></figcaption></figure>`; }).join('');
   }
-  fillImgs(K.querySelectorAll('.kpets img[data-src]')).catch(() => {});
+  const pics = fillImgs(K.querySelectorAll('.kpets img[data-src]')).catch(() => {});
   try {
     const j = await doodleGet(0, 0), pages = (j.pages || []).filter((p) => p.count);
-    if (!pages.length) return;
+    if (!pages.length) { await pics; return; }
     const sec = document.createElement('section'); sec.className = 'ksheet';
     sec.innerHTML = '<h3 class="kh">Our doodle pages</h3><div class="kdoods"></div>';
     K.insertBefore(sec, foot);
@@ -1917,6 +1956,7 @@ async function keepSketch(K, foot) {
       sec.querySelector('.kdoods').append(f);
     }
   } catch (e) {}
+  await pics;
 }
 
 // ---------- the cube ----------

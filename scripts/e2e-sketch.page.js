@@ -19,7 +19,11 @@
     const benPet = (day, cap) => { const c = pic(600, 750, 200); const src = c.toDataURL('image/jpeg', 0.7); return api({ action: 'pet', who: 'b', day, img: src, thumb: src, w: 600, h: 750, caption: cap }); };
     R.barButtons = document.querySelectorAll('#facebar button').length; R.labelW = [...document.querySelectorAll('#facebar button')].map((b) => b.textContent + ':' + b.querySelector('span').getBoundingClientRect().width.toFixed(1) + '/' + b.getBoundingClientRect().width.toFixed(1)).join(' ');
     R.clipped = [...document.querySelectorAll('#facebar button')].filter((b) => { const s = b.querySelector('span'), r = s.getBoundingClientRect(), q = b.getBoundingClientRect(); return r.width > q.width || r.left < q.left - 0.5 || r.right > q.right + 0.5; }).map((b) => b.textContent);
-    $('#facebar [data-go="sketch"]').click(); await until(() => /lines? by you/.test($('#sbCanvas').getAttribute('aria-label')) && !/Opening/.test($('#sbWho').textContent));
+    { const all = JSON.parse(localStorage.getItem('ourdays.sketch') || '{}'); all[code] = { pend: [{ id: 'offline01', who: 'a', color: '#2A6B4F', w: 6, pts: '850,60 900,110 950,60', dur: 300, page: 1, at: Date.now() }] }; localStorage.setItem('ourdays.sketch', JSON.stringify(all)); }
+        $('#facebar [data-go="sketch"]').click(); await until(() => /lines? by you/.test($('#sbCanvas').getAttribute('aria-label')) && !/Opening/.test($('#sbWho').textContent));
+    await until(() => /: 1 line by you/.test($('#sbCanvas').getAttribute('aria-label')), 4000);
+    R.offlineShown = /: 1 line by you/.test($('#sbCanvas').getAttribute('aria-label'));
+    await wait(1600); R.offlineSent = (await dget()).strokes.some((x) => x.id === 'offline01');
     R.faceShown = !$('#face-sketch').hidden && $('#cubeName').textContent === 'Sketchbook';
     R.tabs = [...document.querySelectorAll('.sbtabs [role=tab]')].map((b) => b.textContent).join('|');
     const pr = $('#sbPaper').getBoundingClientRect(); R.paperRatio = pr.height / pr.width;
@@ -33,18 +37,22 @@
     };
     await drawLine([[100, 120], [160, 170], [220, 230], [280, 260], [340, 300], [400, 330]]);
     await wait(1800);
-    let d = await dget(); R.myStroke = d.strokes.find((s) => s.who === 'a');
+    let d = await dget(); R.myStroke = d.strokes.find((s) => s.who === 'a' && s.id !== 'offline01');
     R.axeDoodle = await axe('#face-sketch');
     // Ben draws bottom right through the API; Ada's page should pick it up on its own
     await api({ action: 'stroke', who: 'b', page: 1, id: 'benline1', color: '#C0566B', w: 16, pts: '600,900 700,1000 800,1100 900,1200', dur: 600 });
     const inked = () => { const c = $('#sbCanvas'), x = c.getContext('2d'), w = c.width, h = c.height; const im = x.getImageData(Math.round(w * 0.55), Math.round(h * 0.65), Math.round(w * 0.4), Math.round(h * 0.3)).data; let n = 0; for (let i = 3; i < im.length; i += 4) if (im[i] > 0) n++; return n; };
-    await until(() => inked() > 20, 6000); R.benInk = inked(); R.who = $('#sbWho').textContent;
+    await until(() => inked() > 20, 6000); R.benInk = inked(); R.who = $('#sbWho').textContent; R.blankLine = '';
     await stop('doodle');
     // a second line, then undo: only Ada's own last line goes
     await drawLine([[150, 600], [300, 650], [450, 700]]); await wait(1500);
     $('#sbUndo').click(); await wait(1200);
     d = await dget(); R.undoServer = d.strokes.filter((s) => s.who === 'a').length;
     R.undoLeft = +(/: (\d+) lines? by you/.exec($('#sbCanvas').getAttribute('aria-label')) || [])[1];
+    // undo at once, while the line is still on its way, then draw another: the undone one stays gone, the next one arrives
+    await drawLine([[600, 300], [700, 320], [800, 340]]); $('#sbUndo').click();
+    await drawLine([[600, 400], [700, 420], [800, 440]]); await wait(3500);
+    d = await dget(); R.quickUndo = { gone: !d.strokes.some((x) => /^.{0,}$/.test(x.id) && x.pts.startsWith('600,300')), next: d.strokes.some((x) => x.pts.startsWith('600,400')), shown: +(/: (\d+) lines? by you/.exec($('#sbCanvas').getAttribute('aria-label')) || [])[1], server: d.strokes.filter((x) => x.who === 'a').length };
     // turn the page
     $('#sbTurn').click(); await until(() => /Page 2/.test($('#sbPageNo').textContent), 5000);
     d = await dget(); R.turned = d.page; R.pageNo = $('#sbPageNo').textContent; R.blank = /: 0 lines by you, 0 by Ben/.test($('#sbCanvas').getAttribute('aria-label'));
@@ -87,7 +95,8 @@
     $('#sbTabD').click(); await wait(600);
     R.small = R.small.concat([...document.querySelectorAll('#face-sketch button')].filter((e) => e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().height < 44).map((e) => e.className || e.getAttribute('aria-label') || e.textContent).slice(0, 5));
     // the keepsake
-    $('#keepOpen').click(); await until(() => document.querySelector('.kdoods figure') && document.querySelector('.kpets img[src^="data:"]'), 6000);
+    $('#keepOpen').click(); R.printWait = $('#keepPrint').disabled && /Gathering/.test($('#keepPrint').textContent); await until(() => document.querySelector('.kdoods figure') && document.querySelector('.kpets img[src^="data:"]'), 6000);
+    await until(() => !$('#keepPrint').disabled, 6000); R.printReady = !$('#keepPrint').disabled;
     R.keepDoods = document.querySelectorAll('.kdoods figure').length; R.keepPets = document.querySelectorAll('.kpets img[src^="data:"]').length;
     $('#keepBack').click(); await wait(200);
     $('#cubeBtn').click(); await wait(500); R.ovCards = document.querySelectorAll('.ovcard').length; R.ovSketch = $('[data-sum="sketch"]').textContent; $('#ovClose').click();
