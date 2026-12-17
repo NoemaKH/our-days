@@ -1493,7 +1493,8 @@ $('#cbOver').addEventListener('click', () => {
 // while the page is open and draws new lines in the way they were drawn. "Turn the page" keeps the
 // finished one for the keepsake. The pet love book holds one photo each a day, as taped polaroids.
 const LS_SK = 'ourdays.sketch', PW = 1000, PH = 1333;
-const INKS = [['#14386B', 'Prussian blue'], ['#B07A1E', 'Gold'], ['#2A6B4F', 'Moss'], ['#C0566B', 'Rose'], ['#2F7F9A', 'Sea'], ['#7A5BA6', 'Lilac'], ['#23211F', 'Sumi black']];
+const INKS = [['#14386B', 'Prussian blue'], ['#B07A1E', 'Gold'], ['#2A6B4F', 'Moss'], ['#C0566B', 'Rose'], ['#2F7F9A', 'Sea'], ['#7A5BA6', 'Lilac'], ['#23211F', 'Sumi black'],
+  ['#C8452D', 'Vermilion'], ['#E3A72F', 'Marigold'], ['#6C9A36', 'Leaf'], ['#5E9BD6', 'Sky'], ['#7A3762', 'Plum'], ['#E58FA0', 'Blush'], ['#6B4A32', 'Walnut']];
 const NIBS = [[6, 'Fine pen', 8], [16, 'Bold pen', 14], [42, 'Watercolour wash', 0]];
 const TAPES = ['#C99B4A', '#9DB8D9', '#D99AA5', '#8FBF9F', '#C9B6E4'];
 let doodleB = null, petList = [], petsKnown = false;
@@ -1586,6 +1587,11 @@ function buildTools() {
   if (!SK.ink) SK.ink = hexOk(st.ink || '') ? st.ink : INKS[me() === 'a' ? 0 : 1][0];
   if (!SK.nib) SK.nib = NIBS.some((n) => n[0] === st.nib) ? st.nib : 6;
   $('#sbInks').innerHTML = INKS.map(([c, n]) => `<button role="radio" aria-checked="${c === SK.ink}" tabindex="${c === SK.ink ? 0 : -1}" data-ink="${c}" aria-label="${n}" style="--c:${c}"><i></i></button>`).join('');
+  { // fourteen inks in one row that scrolls sideways; keep the chosen one in view without moving the page
+    const box = $('#sbInks'), on = box.querySelector('[aria-checked="true"]');
+    if (on && (on.offsetLeft < box.scrollLeft || on.offsetLeft + on.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
+    box.classList.toggle('end', box.scrollLeft + box.clientWidth >= box.scrollWidth - 2);
+  }
   $('#sbNibs').innerHTML = NIBS.map(([w, n, d]) => `<button role="radio" aria-checked="${w === SK.nib}" tabindex="${w === SK.nib ? 0 : -1}" data-nib="${w}" aria-label="${n}"${d ? '' : ' class="wash"'}><i${d ? ` style="width:${d}px;height:${d}px"` : ''}></i></button>`).join('');
 }
 function radioKeys(box, attr, set) {
@@ -1596,6 +1602,7 @@ function radioKeys(box, attr, set) {
     set(bs[(i + d + bs.length) % bs.length].dataset[attr]); box.querySelector('[aria-checked="true"]').focus();
   });
 }
+$('#sbInks').addEventListener('scroll', (e) => { const b = e.currentTarget; b.classList.toggle('end', b.scrollLeft + b.clientWidth >= b.scrollWidth - 2); }, { passive: true });
 radioKeys($('#sbInks'), 'ink', (c) => { SK.ink = c; skSave({ ink: c }); buildTools(); });
 radioKeys($('#sbNibs'), 'nib', (w) => { SK.nib = +w; skSave({ nib: +w }); buildTools(); });
 

@@ -1,15 +1,16 @@
 // End-to-end sketchbook in headless Chrome: this page is Ada, the script draws and posts as Ben through the API.
 // Run: node scripts/e2e-sketch.js   (SHOT=file.png STOPAT=doodle|pets for a picture; FRAME=390 FRAMEH=844 for a phone)
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import cp from 'node:child_process';
-import { server } from './dev-server.js';
+import { server, TEST_CSP } from './dev-server.js';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const page = fs.readFileSync(new URL('./e2e-sketch.page.js', import.meta.url), 'utf8').replace(/\/\*STOP\*\//g, process.env.STOPAT || '').replace(/\/\*FRAMEH\*\//g, process.env.FRAMEH || '');
 const orig = server.listeners('request'); server.removeAllListeners('request');
 server.on('request', (req, res) => {
   if (req.url === '/__axe.js' && process.env.AXE) { res.setHeader('Content-Type', 'text/javascript'); return res.end(fs.readFileSync(process.env.AXE)); }
+  if (req.url === '/__boot.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end('addEventListener("load",()=>setTimeout(()=>{const s=document.createElement("script");s.src="/__steps.js";document.body.append(s)},300))'); }
   if (req.url === '/__steps.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(page); }
   if (req.url === '/__frame') { res.setHeader('Content-Type', 'text/html'); return res.end(`<!DOCTYPE html><body style="margin:0"><iframe src="/__test" style="width:${process.env.FRAME}px;height:${process.env.FRAMEH || 1800}px;border:0"></iframe></body>`); }
-  if (req.url === '/__test') { const h = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').replace('</body>', (process.env.AXE ? '<script src="/__axe.js"></script>' : '') + '<script>addEventListener("load",()=>setTimeout(()=>{const s=document.createElement("script");s.src="/__steps.js";document.body.append(s)},300))</script></body>'); res.setHeader('Content-Type', 'text/html'); return res.end(h); }
+  if (req.url === '/__test') { const h = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').replace('</body>', (process.env.AXE ? '<script src="/__axe.js"></script>' : '') + '<script src="/__boot.js"></script></body>'); res.setHeader('Content-Type', 'text/html'); res.setHeader('Content-Security-Policy', TEST_CSP); return res.end(h); }
   orig[0](req, res);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -24,7 +25,8 @@ if (process.env.VERBOSE) console.log(JSON.stringify(R, null, 1));
 const checks = [
   [R.barButtons === 8 && !R.clipped.length, 'the bar has eight buttons, every label fits' + (R.clipped.length ? ': ' + R.clipped.join(', ') : '')],
   [R.faceShown && R.tabs === 'Doodle together|Pet love book', 'the Sketchbook face opens with two tabs'],
-  [R.paperRatio > 1.3 && R.paperRatio < 1.36 && R.inks === 7 && R.nibs === 3, 'a 3:4 paper page, seven inks and three pens'],
+  [R.paperRatio > 1.3 && R.paperRatio < 1.36 && R.inks === 14 && R.nibs === 3, 'a 3:4 paper page, fourteen inks and three pens'],
+  [R.lastInk && R.lastInk.seen && R.lastInk.picked && R.lastInk.endClass && R.lastInk.back, 'the ink row scrolls to the last ink, picks it, and scrolls back to the chosen one: ' + JSON.stringify(R.lastInk)],
   [R.myStroke && R.myStroke.who === 'a' && R.myStroke.pts.split(' ').length >= 5, 'a line drawn with a finger is saved to the shared page'],
   [R.benInk > 20, "Ben's line arrives on Ada's page by itself, without reloading" + ` (${R.benInk} inked pixels)`],
   [/Ben (drew here a moment ago|last drew here)/.test(R.who || ''), 'the page says when Ben last drew: ' + R.who],

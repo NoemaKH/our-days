@@ -371,7 +371,10 @@ footer a{color:var(--leaf)}
 @keyframes leaf{to{transform:rotateX(-115deg);opacity:.2}}
 .sbwho{min-height:20px;margin:6px 2px 0;font-size:14px;line-height:1.4;color:var(--mute)}
 .sbwho b{color:var(--ink)}
-.sbinks{display:flex;justify-content:space-between;margin:2px -4px 0}
+.sbinks{display:flex;margin:2px -4px 0;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000)}
+.sbinks::-webkit-scrollbar{display:none}
+.sbinks button{flex:0 0 auto;scroll-snap-align:start}
+.sbinks.end{-webkit-mask:none;mask:none}
 .sbinks button,.sbnibs button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent}
 .sbinks i{display:block;width:28px;height:28px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--card),0 0 0 3px color-mix(in srgb,var(--ink) 30%,transparent)}
 .sbinks button[aria-checked="true"] i{box-shadow:0 0 0 3px var(--card),0 0 0 5.5px var(--ink)}

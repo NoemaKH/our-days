@@ -28,6 +28,14 @@
     R.tabs = [...document.querySelectorAll('.sbtabs [role=tab]')].map((b) => b.textContent).join('|');
     const pr = $('#sbPaper').getBoundingClientRect(); R.paperRatio = pr.height / pr.width;
     R.inks = document.querySelectorAll('#sbInks [role=radio]').length; R.nibs = document.querySelectorAll('#sbNibs [role=radio]').length;
+    { // the last ink is reachable by scrolling the row, and picking it sticks; then back to the first
+      const box = $('#sbInks'), first = box.querySelector('[role=radio][aria-checked=true]').dataset.ink;
+      box.scrollLeft = box.scrollWidth; await wait(50);
+      const last = [...box.querySelectorAll('[role=radio]')].pop(), lb = last.getBoundingClientRect(), bb = box.getBoundingClientRect();
+      last.click(); await wait(50);
+      R.lastInk = { seen: lb.left >= bb.left - 1 && lb.right <= bb.right + 1, picked: box.querySelector('[aria-checked=true]').dataset.ink === last.dataset.ink, endClass: box.classList.contains('end') };
+      box.querySelector('[data-ink="' + first + '"]').click(); await wait(50); R.lastInk.back = box.querySelector('[aria-checked=true]').dataset.ink === first && box.scrollLeft === 0;
+    }
     if ('/*FRAMEH*/') { scrollTo(0, 0); await wait(100); R.fold = { paper: Math.round($('#sbPaper').getBoundingClientRect().bottom), tools: Math.round($('.sbrow').getBoundingClientRect().bottom), view: innerHeight, bar: Math.round($('#facebar').getBoundingClientRect().height) }; }
     // Ada draws a line with her finger, top left
     const live = $('#sbLive'), lr = () => live.getBoundingClientRect();
