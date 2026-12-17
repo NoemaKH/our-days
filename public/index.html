@@ -418,7 +418,35 @@ footer a{color:var(--leaf)}
 .kpets figcaption{font:500 16px/1.15 Caveat,"Bradley Hand",cursive;text-align:center;margin-top:4px;color:#2b2a28}.kpets small{display:block;font:700 10px Inter,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#4a6a95}
 .kdoods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .kdoods figure{margin:0;break-inside:avoid}.kdoods svg{display:block;width:100%;background:#FBF6E9;border-radius:3px;box-shadow:0 1px 3px #0003}.kdoods figcaption{font-size:12px;color:#4a6a95;font-weight:700;margin-top:4px}
-@media(prefers-reduced-motion:reduce){.sbleaf,.pol.dev .ph img,.pol.wait .ph::after,.paw{animation:none}.sbleaf,.paw{display:none}}
+.sbheadr{display:flex;align-items:center;gap:6px}
+.sblove{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;border:1.5px solid var(--soft);background:transparent;color:#C0566B}
+.sblove svg,.sbreact svg,.sbbadge svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.sblove[aria-pressed="true"]{border-color:#C0566B;background:color-mix(in srgb,#C0566B 14%,transparent)}.sblove[aria-pressed="true"] svg{fill:currentColor}
+.sblove:disabled{opacity:.35}
+.sbprompt{position:absolute;left:8%;right:8%;top:22px;margin:0;text-align:center;font:600 19px/1.15 Caveat,"Bradley Hand",cursive;color:#8a7f6c;pointer-events:none;transition:opacity .4s}
+.sbprompt.faint{opacity:.45}
+.sbstick{position:absolute;right:10px;bottom:10px;display:flex;gap:8px;pointer-events:none}
+.sbst{display:flex;flex-direction:column;align-items:center;transform:rotate(-6deg)}.sbst+.sbst{transform:rotate(5deg)}
+.sbst i{font:600 15px/1 Caveat,"Bradley Hand",cursive;font-style:normal;color:#5e574c;margin-top:2px}
+.sbbadge{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#fffdf8;box-shadow:0 2px 6px #0003;color:#C0566B}
+.sbbadge svg{fill:currentColor;stroke:none}.sbbadge.k-paw{color:#8a5a1e}.sbbadge.k-spark{color:#B07A1E}
+.sbon{position:absolute;top:2px;right:-8px;z-index:2;animation:stick .45s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes stick{from{transform:scale(.2) rotate(-30deg);opacity:0}}
+.sbreact{display:flex;justify-content:center;gap:0;margin:4px -6px 0}
+.sbreact button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:#8a7f6c}
+.sbreact button[aria-pressed="true"]{color:#C0566B;background:#C0566B1f}.sbreact button.k-paw[aria-pressed="true"]{color:#8a5a1e;background:#8a5a1e1f}.sbreact button.k-spark[aria-pressed="true"]{color:#B07A1E;background:#B07A1E1f}
+.sbreact button[aria-pressed="true"] svg{fill:currentColor;stroke:none}
+.sbpaw{display:block;width:100%;min-height:44px;margin-top:6px;border:1.5px solid #2A6B4F;border-radius:999px;background:transparent;color:#2A6B4F;font-weight:700;font-size:13px;line-height:1.15;padding:4px 8px}
+.sbpawsent{margin:8px 0 2px;text-align:center;font:600 17px/1.1 Caveat,"Bradley Hand",cursive;color:#2A6B4F}
+.sbstreak{display:flex;align-items:center;gap:10px;margin:2px 0 10px}
+.sbstreak p{margin:0;font-size:14px;line-height:1.35;color:var(--mute)}.sbstreak b{color:var(--ink)}
+.sbpaws{display:flex;gap:1px;flex:none}
+.sbpaws i{display:block;width:17px;height:17px;color:var(--mute);opacity:.35}
+.sbpaws svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2.4}
+.sbpaws i.s1{opacity:.75;color:#B07A1E}.sbpaws i.s2{opacity:1;color:#C0566B}.sbpaws i.s2 svg{fill:currentColor;stroke:none}
+.sbpaws i.now{transform:translateY(-2px)}
+.sbsoundb{display:block;margin:6px 0 0 auto;min-height:44px}
+@media(prefers-reduced-motion:reduce){.sbon{animation:none}.sbleaf,.pol.dev .ph img,.pol.wait .ph::after,.paw{animation:none}.sbleaf,.paw{display:none}}
 .fx{position:fixed;width:22px;height:22px;pointer-events:none;z-index:9;animation:up 1.1s ease-out forwards}
 @keyframes up{to{transform:translate(var(--x),var(--y)) scale(.5) rotate(var(--r));opacity:0}}
 #toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translate(-50%,160%);visibility:hidden;background:var(--band);color:var(--bandink);padding:12px 18px;border-radius:14px;font-weight:600;max-width:calc(100% - 32px);text-align:center;transition:transform .48s ease,visibility 0s linear .48s;z-index:10;box-shadow:0 10px 30px -10px #0008}
@@ -602,14 +630,16 @@ body.hasbar #toast{bottom:calc(82px + env(safe-area-inset-bottom))}
           <button role="tab" id="sbTabP" aria-controls="sbPets" aria-selected="false" tabindex="-1">Pet love book</button>
         </div>
         <section class="card sbcard" id="sbDoodle" role="tabpanel" aria-labelledby="sbTabD">
-          <div class="sbhead"><p class="eyebrow" id="sbPageNo">One page, two pens</p><button class="sbturn" id="sbTurn">Turn the page</button></div>
-          <div class="sbpaper" id="sbPaper"><canvas id="sbCanvas" role="img" aria-label="The shared doodle page"></canvas><canvas id="sbLive" aria-hidden="true"></canvas><div class="sbrings" aria-hidden="true"></div></div>
+          <div class="sbhead"><p class="eyebrow" id="sbPageNo">One page, two pens</p><span class="sbheadr"><button class="sblove" id="sbLove" aria-pressed="false" aria-label="Love this page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c-6-4.6-9-7.7-9-11.2C3 7 5.1 5 7.6 5c1.8 0 3.3 1 4.4 2.6C13.1 6 14.6 5 16.4 5 18.9 5 21 7 21 9.8c0 3.5-3 6.6-9 11.2z"/></svg></button><button class="sbturn" id="sbTurn">Turn the page</button></span></div>
+          <div class="sbpaper" id="sbPaper"><p class="sbprompt" id="sbPrompt"></p><canvas id="sbCanvas" role="img" aria-label="The shared doodle page"></canvas><canvas id="sbLive" aria-hidden="true"></canvas><div class="sbrings" aria-hidden="true"></div><div class="sbstick" id="sbStick"></div></div>
           <p class="sbwho" id="sbWho" aria-live="polite"></p>
           <div class="sbinks" id="sbInks" role="radiogroup" aria-label="Ink"></div>
           <div class="sbrow"><div class="sbnibs" id="sbNibs" role="radiogroup" aria-label="Pen"></div><button class="sbundo" id="sbUndo">Undo my last line</button></div>
+          <button class="link sbsoundb" id="sbSound" aria-pressed="true">Sound on</button>
         </section>
         <section class="card sbcard sbpets" id="sbPets" role="tabpanel" aria-labelledby="sbTabP" hidden>
           <p class="eyebrow">Today in the pet love book</p>
+          <div id="sbStreak"></div>
           <div class="sbspread" id="sbToday"></div>
           <div class="sbcaprow" id="sbCapRow" hidden><label for="sbCap">A line for the book</label><input id="sbCap" maxlength="140" autocomplete="off" enterkeyhint="done" placeholder="Pip, sun-drunk on the sill"><div class="sbcapbtns"><button class="link" id="sbChange">Change the photo</button><button class="link" id="sbRemove">Take it out</button></div></div>
           <input type="file" id="sbFile" accept="image/*" class="vh" tabindex="-1" aria-hidden="true">

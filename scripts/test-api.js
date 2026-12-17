@@ -126,6 +126,14 @@ ok(!s.settings.births.a, 'a bad time zone is refused');
     const after = (await (await call('GET', null, code)).json()).pets[0]; ok(after.at === before && after.caption === 'Pip, sun-drunk', "a new caption keeps the photo's time, so it isn't announced as a new photo"); }
   const pg = async (days, full) => (await fetch(base, { headers: { 'x-couple': code, 'x-part': 'pets', 'x-days': days, ...(full ? { 'x-size': 'full' } : {}) } })).json();
   let p = await pg(tk); ok(p.pets.length === 1 && p.pets[0].src === px && p.pets[0].who === 'a', 'the picture comes on asking for its day');
+  // reactions and a paw
+  ok((await post({ action: 'react', who: 'b', target: `pet:${tk}:a`, kind: 'heart' })).status === 200, "Ben can leave a heart on Ada's photo");
+  ok((await post({ action: 'react', who: 'a', target: `pet:${tk}:a`, kind: 'heart' })).status === 400, 'you cannot react to your own photo');
+  ok((await post({ action: 'react', who: 'a', target: 'page:1', kind: 'spark' })).status === 200 && (await post({ action: 'react', who: 'a', target: 'page:1', kind: 'boom' })).status === 400, 'a doodle page takes a sticker; an unknown sticker is refused');
+  ok((await post({ action: 'react', who: 'a', target: '<b>', kind: 'heart' })).status === 400, 'a made-up target is refused');
+  r = await call('GET', null, code); s = await r.json(); ok(s.reacts.length === 2 && s.reacts.some((x) => x.target === `pet:${tk}:a` && x.who === 'b' && x.kind === 'heart'), 'reactions come back in the main state');
+  ok((await post({ action: 'react', who: 'b', target: `pet:${tk}:a`, kind: '' })).status === 200 && (await (await call('GET', null, code)).json()).reacts.length === 1, 'a reaction can be taken off');
+  ok((await post({ action: 'touch', who: 'a', kind: 'paw' })).status === 200 && (await (await call('GET', null, code)).json()).touchKinds.a === 'paw', 'a paw travels like a heartbeat');
   ok((await post({ action: 'unpet', who: 'a', day: tk })).status === 200 && (await pg(tk)).pets.length === 0, 'a photo can be taken out');
   ok((await fetch(base, { headers: { 'x-couple': 'z'.repeat(32), 'x-part': 'pets', 'x-days': tk } })).status === 404, 'pictures need the right code');
 }

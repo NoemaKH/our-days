@@ -779,6 +779,10 @@ function renderBeat() {
   }
 }
 function arrive(t, kind) {
+  if (kind === 'paw') {
+    const g = $('#glow'); g.classList.remove('on'); void g.offsetWidth; g.classList.add('on'); setTimeout(() => g.classList.remove('on'), 3200);
+    buzz([20, 80, 20]); toast(petOf(tkey, me()) ? `${nm(them())} sent you a paw.` : `${nm(them())} sent you a paw. Today's pet page is waiting for yours.`); renderDots(); return;
+  }
   if (kind === 'breathe' && Date.now() - t < 90000) {
     const g = $('#glow'); g.classList.remove('on'); void g.offsetWidth; g.classList.add('on'); setTimeout(() => g.classList.remove('on'), 3200);
     buzz([30, 120, 40]); $('#breath').classList.add('invite'); setTimeout(() => $('#breath').classList.remove('invite'), 60000);
@@ -1516,12 +1520,14 @@ function skAbsorb(state) {
     else setTimeout(() => toast(`${nm(them())} added today's pet photo to your book.`), 400);
   }
   petsKnown = true;
+  skReacts(state);
   if (typeof face !== 'undefined' && face === 'sketch' && SK.tab === 'doodle' && doodleB && SK.loaded && doodleB.page !== SK.page) loadDoodle(false).catch(() => {});
 }
 function skNeedsLook() {
   const s = skStore();
   if (doodleB && doodleB.last && (doodleB.last[them()] || 0) > (s.seenD || 0)) return true;
   const tp = petOf(tkey, them());
+  if (touchKinds[them()] === 'paw' && (touches[them()] || 0) > (s.seenPaw || 0) && !petOf(tkey, me()) && Date.now() - touches[them()] < 36 * 3600e3) return true;
   return !!tp && !(s.seenP || []).includes(tkey + '|' + tp.at);
 }
 function skSummary() {
@@ -1532,6 +1538,7 @@ function skSummary() {
   }
   const n = [me(), them()].filter((w) => petOf(tkey, w)).length;
   bits.push(n === 2 ? "both pets are in today's book" : n ? `${petOf(tkey, me()) ? 'your' : nm(them()) + "'s"} pet is in today's book` : "today's pet page is open");
+  const sk = petStreak().n; if (sk >= 2) bits.push(`${sk}-day pet streak`);
   return bits.join(' · ');
 }
 
@@ -1554,6 +1561,7 @@ function skTab(t, focus) {
   for (const [id, name] of [['#sbTabD', 'doodle'], ['#sbTabP', 'pets']]) { const b = $(id), on = name === t; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; }
   $('#sbDoodle').hidden = t !== 'doodle'; $('#sbPets').hidden = t !== 'pets';
   if (focus) $(t === 'doodle' ? '#sbTabD' : '#sbTabP').focus();
+  renderSbSound();
   if (t === 'doodle') {
     buildTools(); sizeCanvas();
     (SK.loaded ? loadDoodle(false) : loadDoodle(true)).catch(() => { if (!SK.loaded) $('#sbWho').textContent = 'Can\'t reach the page right now. It will try again in a moment.'; });
@@ -1629,7 +1637,7 @@ function renderDoodleInfo() {
   const mineN = SK.strokes.filter((s) => s.who === me()).length, theirN = SK.strokes.length - mineN;
   const kept = SK.pages.filter((p) => p.turned && p.count).length;
   $('#sbPageNo').textContent = SK.page ? `Page ${SK.page}` + (kept ? ` · ${kept} kept` : '') : 'One page, two pens';
-  $('#sbTurn').disabled = !SK.strokes.length; $('#sbUndo').disabled = !mineN;
+  $('#sbTurn').disabled = !SK.strokes.length; $('#sbUndo').disabled = !mineN; renderStickers(); renderPrompt();
   $('#sbCanvas').setAttribute('aria-label', `The shared doodle page, page ${SK.page || 1}: ${mineN} line${mineN === 1 ? '' : 's'} by you, ${theirN} by ${nm(them())}.`);
   let lastT = 0; for (const s of SK.strokes) if (s.who === them()) lastT = Math.max(lastT, s.at || 0);
   const w = $('#sbWho'), name = escH(nm(them()));
@@ -1709,7 +1717,7 @@ async function animate() {
   } finally { SK.animating = false; for (const s of SK.strokes) if (s.wait) { s.wait = false; redraw(); break; } }
 }
 function leafFx() {
-  if (calm.matches || face !== 'sketch') return;
+  if (face !== 'sketch') return; skSound('rustle'); if (calm.matches) return;
   try { const url = $('#sbCanvas').toDataURL('image/png'); const d = document.createElement('div'); d.className = 'sbleaf'; d.style.backgroundImage = `url(${url})`; $('#sbPaper').append(d); setTimeout(() => d.remove(), 800); } catch (e) {}
 }
 // drawing: the top canvas takes the finger, and the line moves to the page when it lifts
@@ -1796,15 +1804,21 @@ function polHTML(day, w, opts = {}) {
   const style = `style="--r:${r.toFixed(1)}deg;--tr:${tr}deg;--tc:${tc}"`;
   if (!p) {
     if (opts.add) return `<figure class="pol empty${SK.upl ? ' wait' : ''}" ${style}><i class="tape"></i><button class="ph" id="sbAdd">${PAW}<span>${SK.upl ? 'Developing…' : 'Add today\'s photo'}</span></button><figcaption><span class="pw">${escH(who)}</span></figcaption></figure>`;
-    return `<figure class="pol empty" ${style}><i class="tape"></i><div class="ph">${PAW}<span>${escH(nm(them()))}'s photo will be tucked in here</span></div><figcaption><span class="pw">${escH(who)}</span></figcaption></figure>`;
+    const pawBtn = day === tkey ? (skStore().paw === tkey ? `<p class="sbpawsent">Paw sent</p>` : `<button class="sbpaw" id="sbPaw">Send ${escH(nm(them()))} a paw</button>`) : '';
+    return `<figure class="pol empty" ${style}><i class="tape"></i><div class="ph">${PAW}<span>${escH(nm(them()))}'s photo will be tucked in here</span></div><figcaption><span class="pw">${escH(who)}</span></figcaption>${pawBtn}</figure>`;
   }
   const k = `${day}|${w}|${p.at}`, dev = SK.dev.has(k) ? ' dev' : '', label = `Open ${w === me() ? 'your' : escH(nm(them())) + "'s"} photo larger`;
-  return `<figure class="pol${dev}${SK.upl && w === me() ? ' wait' : ''}" ${style} data-k="${escH(k)}"><i class="tape"></i><button class="ph" data-day="${day}" data-who="${w}" aria-label="${label}"><img alt="" data-src="${escH(k)}"></button><figcaption>${escH(p.caption)}<span class="pw">${escH(who)}</span></figcaption></figure>`;
+  const t = `pet:${day}:${w}`, theirR = w === me() ? reactOf(t, them()) : reactOf(t, me());
+  const stick = theirR ? `<span class="sbon">${badge(theirR, w !== me())}</span>` : '';
+  const row = w === me() ? '' : reactRow(t, `React to ${nm(them())}'s photo`);
+  return `<figure class="pol${dev}${SK.upl && w === me() ? ' wait' : ''}" ${style} data-k="${escH(k)}"><i class="tape"></i><button class="ph" data-day="${day}" data-who="${w}" aria-label="${label}"><img alt="" data-src="${escH(k)}"></button>${stick}<figcaption>${escH(p.caption)}<span class="pw">${escH(who)}</span></figcaption>${row}</figure>`;
 }
 function renderPets() {
   if (!couple || couple.local) return;
   const mineP = petOf(tkey, me()), theirP = petOf(tkey, them()), st = skStore(), seenP = st.seenP || [];
-  if (theirP && !seenP.includes(tkey + '|' + theirP.at)) { SK.dev.add(`${tkey}|${them()}|${theirP.at}`); skSave({ seenP: [...seenP.slice(-60), tkey + '|' + theirP.at] }); }
+  if (theirP && !seenP.includes(tkey + '|' + theirP.at)) { SK.dev.add(`${tkey}|${them()}|${theirP.at}`); skSave({ seenP: [...seenP.slice(-60), tkey + '|' + theirP.at] }); skSound('shutter'); }
+  if ((touches[them()] || 0) > (st.seenPaw || 0)) skSave({ seenPaw: touches[them()] || 0 });
+  $('#sbStreak').innerHTML = streakHTML();
   const both = mineP && theirP;
   $('#sbToday').innerHTML = polHTML(tkey, me(), { add: true }) + polHTML(tkey, them()) + (both ? '<p class="sbboth">Both of today\'s pets are in the book ♡</p>' : '');
   $('#sbCapRow').hidden = !mineP;
@@ -1814,7 +1828,8 @@ function renderPets() {
     const n = dayNo(d), h = dayHash(d), lbl = (n >= 1 && n <= 99 ? `Day ${n} · ` : '') + parse(d).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
     return `<section class="sbpage" aria-label="${escH(lbl)}"><p class="sbday">${escH(lbl)}</p><svg class="sborn" viewBox="0 0 40 40" style="--r:${(h % 21) - 10}deg" aria-hidden="true">${ORN[h % ORN.length]}</svg>${[me(), them()].filter((w) => petOf(d, w)).map((w) => polHTML(d, w)).join('')}</section>`;
   }).join('') : '<p class="sbempty">Each day\'s photos settle here as a page of their own, newest first.</p>';
-  if (both && !(st.both || []).includes(tkey)) { skSave({ both: [...(st.both || []).slice(-30), tkey] }); setTimeout(() => pawBurst($('#sbToday')), 500); }
+  if (both && !(st.both || []).includes(tkey)) { skSave({ both: [...(st.both || []).slice(-30), tkey] }); setTimeout(() => { pawBurst($('#sbToday')); skSound('chime'); }, 500); }
+  checkMilestone();
   fillImgs(document.querySelectorAll('#face-sketch img[data-src]'));
   renderDots();
 }
@@ -1871,6 +1886,7 @@ function shrink(img, max, q) {
   return { src: c.toDataURL('image/jpeg', q), w, h };
 }
 $('#sbToday').addEventListener('click', (e) => {
+  if (e.target.closest('#sbPaw')) { sendPaw(); return; }
   if (e.target.closest('#sbAdd')) { if (!SK.upl) $('#sbFile').click(); return; }
   const b = e.target.closest('button.ph[data-day]'); if (b) openLight(b.dataset.day, b.dataset.who, b);
 });
@@ -1895,7 +1911,7 @@ $('#sbFile').addEventListener('change', async (e) => {
     const j = await api('POST', { action: 'pet', who: me(), day: tkey, img: big.src, thumb: th.src, w: big.w, h: big.h, caption });
     if (old) forgetPet(tkey, me(), old.at);
     petList = petList.filter((p) => !(p.day === tkey && p.who === me())).concat([{ day: tkey, who: me(), caption, at: j.at, w: big.w, h: big.h }]);
-    SK.thumbs.set(`/__pet/t/${tkey}/${me()}/${j.at}`, th.src); SK.dev.add(`${tkey}|${me()}|${j.at}`);
+    SK.thumbs.set(`/__pet/t/${tkey}/${me()}/${j.at}`, th.src); SK.dev.add(`${tkey}|${me()}|${j.at}`); skSound('shutter');
     buzz(16);
   } catch (err) {
     toast(err && err.status === 400 ? 'That picture couldn\'t be used. Try another one.' : err && err.status ? 'Couldn\'t save the photo. Try again in a moment.' : 'That picture couldn\'t be read, or the connection dropped. Try again.');
@@ -1925,6 +1941,109 @@ $('#sbLightClose').addEventListener('click', closeLight);
 $('#sbLight').addEventListener('click', (e) => { if (e.target === $('#sbLight')) closeLight(); });
 $('#sbLight').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLight(); if (e.key === 'Tab') { e.preventDefault(); $('#sbLightClose').focus(); } });
 
+// ----- reactions, the paw nudge, the pet-day streak, the doodle prompt and soft sounds -----
+const REACT = { heart: ['Love it', 'loved', '<path d="M12 21c-6-4.6-9-7.7-9-11.2C3 7 5.1 5 7.6 5c1.8 0 3.3 1 4.4 2.6C13.1 6 14.6 5 16.4 5 18.9 5 21 7 21 9.8c0 3.5-3 6.6-9 11.2z"/>'], paw: ['Send a paw', 'sent a paw for', '<ellipse cx="12" cy="15.6" rx="4.8" ry="3.9"/><ellipse cx="6.3" cy="10.2" rx="1.9" ry="2.5"/><ellipse cx="9.9" cy="6.6" rx="1.9" ry="2.6"/><ellipse cx="14.1" cy="6.6" rx="1.9" ry="2.6"/><ellipse cx="17.7" cy="10.2" rx="1.9" ry="2.5"/>'], spark: ['Light up', 'lit up at', '<path d="M12 2.5l2.1 7.4 7.4 2.1-7.4 2.1L12 21.5l-2.1-7.4L2.5 12l7.4-2.1z"/>'] };
+const rIcon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${REACT[k][2]}</svg>`;
+let reacts = [];
+const reactOf = (target, w) => reacts.find((r) => r.target === target && r.who === w) || null;
+function skReacts(state) {
+  reacts = Array.isArray(state.reacts) ? state.reacts.filter((r) => r && /^(pet:\d{4}-\d\d-\d\d:[ab]|page:\d{1,5})$/.test(r.target) && (r.who === 'a' || r.who === 'b') && REACT[r.kind]).map((r) => ({ target: r.target, who: r.who, kind: r.kind, at: Number(r.at) || 0 })) : [];
+  // what the other one left on your photos and pages, told once
+  const st = skStore(), seen = st.seenR || [], fresh = reacts.filter((r) => r.who === them() && !seen.includes(`${r.target}|${r.kind}|${r.at}`) && (r.target.startsWith('page:') || r.target.endsWith(':' + me())));
+  if (!fresh.length) { if (!st.seenR && couple) skSave({ seenR: [] }); return; }
+  skSave({ seenR: [...seen, ...fresh.map((r) => `${r.target}|${r.kind}|${r.at}`)].slice(-200) });
+  if (!st.seenR) return; // the first look on this phone: no burst of old news
+  const r = fresh[fresh.length - 1], what = r.target.startsWith('page:') ? `doodle page ${r.target.slice(5)}` : r.target.slice(4, 14) === tkey ? "today's pet photo" : 'your pet photo from ' + parse(r.target.slice(4, 14)).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+  setTimeout(() => { toast(`${nm(them())} ${REACT[r.kind][1]} ${what}.`); skSound('pop'); }, 500);
+  if (typeof face !== 'undefined' && face === 'sketch') { if (SK.tab === 'pets') renderPets(); else renderStickers(); }
+}
+async function react(target, kind) {
+  const mineR = reactOf(target, me()), next = mineR && mineR.kind === kind ? '' : kind;
+  reacts = reacts.filter((r) => !(r.target === target && r.who === me())); if (next) reacts.push({ target, who: me(), kind: next, at: Date.now() });
+  if (next) { skSound('pop'); buzz(12); }
+  if (SK.tab === 'pets') renderPets(); else renderStickers();
+  try { await api('POST', { action: 'react', who: me(), target, kind: next }); }
+  catch (e) { toast('That didn\'t reach them. Check the connection and try again.'); }
+}
+// a sticker badge for a reaction, and the row of three to leave one
+const badge = (r, mineSide) => `<span class="sbbadge k-${r.kind}" title="${escH(mineSide ? 'From you' : 'From ' + nm(them()))}">${rIcon(r.kind)}<span class="vh">${escH(mineSide ? 'You' : nm(them()))} ${REACT[r.kind][1]} this</span></span>`;
+function reactRow(target, label) {
+  const mineR = reactOf(target, me());
+  return `<div class="sbreact" role="group" aria-label="${escH(label)}">${Object.keys(REACT).map((k) => `<button data-react="${escH(target)}" data-kind="${k}" aria-pressed="${!!mineR && mineR.kind === k}" aria-label="${REACT[k][0]}" class="k-${k}">${rIcon(k)}</button>`).join('')}</div>`;
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-react]'); if (b && b.closest('#face-sketch')) react(b.dataset.react, b.dataset.kind); });
+// on the doodle page: a heart for the page, and the stickers you both left on it
+function renderStickers() {
+  const t = 'page:' + (SK.page || 1), mineR = reactOf(t, me()), theirR = reactOf(t, them());
+  const b = $('#sbLove'); b.setAttribute('aria-pressed', mineR ? 'true' : 'false'); b.setAttribute('aria-label', mineR ? 'You love this page' : 'Love this page');
+  b.disabled = !SK.strokes.length;
+  $('#sbStick').innerHTML = (theirR ? `<span class="sbst">${badge(theirR, false)}<i>${escH(nm(them()))}</i></span>` : '') + (mineR ? `<span class="sbst">${badge(mineR, true)}<i>You</i></span>` : '');
+}
+$('#sbLove').addEventListener('click', () => { if (SK.strokes.length) react('page:' + (SK.page || 1), 'heart'); });
+
+// the doodle prompt of the day: an invitation, never a rule
+const PROMPTS = ['the view from where you are sitting', 'what you had for breakfast', 'your pet asleep', 'a place you want to take each other', 'the weather inside you today', 'something small you noticed today', 'the first home you remember', 'a constellation of your own', 'your favourite thing about the other', 'a tiny creature from the woods', 'today as a map', 'a door to somewhere new', 'the moon in tonight\'s shape', 'a fern, leaf by leaf', 'your hands', 'a meal you want to cook together', 'a pet in a hat', 'what tomorrow might hold', 'a wave', 'something that made you laugh', 'the sound of rain', 'a house plant with a personality', 'your coffee or tea cup', 'a dream you had', 'a road trip', 'a flower that does not exist', 'a cloud that looks like something', 'the shoes by your door', 'a song, as shapes', 'your pet as a superhero', 'a secret garden', 'a lighthouse', 'something you are grateful for', 'a fox at dusk', 'a picnic', 'two mugs side by side', 'the stars over the sea', 'your favourite tree', 'a creature that lives under the bed', 'a letter in a bottle', 'a cosy corner', 'the best day you have had together', 'a little boat', 'your pet\'s view of the world', 'a mountain you would climb', 'what home feels like', 'a forest spirit', 'a gift you would give', 'a bird on a wire'];
+const todaysPrompt = () => PROMPTS[((Math.max(1, dayNo(tkey)) - 1) % PROMPTS.length + PROMPTS.length) % PROMPTS.length];
+function renderPrompt() { $('#sbPrompt').textContent = `Today: draw ${todaysPrompt()}, or anything at all.`; $('#sbPrompt').classList.toggle('faint', SK.strokes.length > 0); }
+
+// the pet-day streak: days in a row with both of your pets in the book
+const MILESTONES = [3, 7, 14, 21, 30, 50, 75, 99];
+function petStreak() {
+  const both = (k) => !!(petOf(k, 'a') && petOf(k, 'b')), d = new Date(today);
+  if (!both(key(d))) d.setDate(d.getDate() - 1);
+  let n = 0; while (both(key(d))) { n++; d.setDate(d.getDate() - 1); }
+  return { n, today: both(tkey) };
+}
+function streakHTML() {
+  const { n, today: done } = petStreak(), cells = [];
+  for (let i = 6; i >= 0; i--) { const d = new Date(today); d.setDate(d.getDate() - i); const k = key(d), c = (petOf(k, 'a') ? 1 : 0) + (petOf(k, 'b') ? 1 : 0); cells.push(`<i class="s${c}${k === tkey ? ' now' : ''}" title="${escH(d.toLocaleDateString(undefined, { weekday: 'long' }))}">${PAW}</i>`); }
+  const line = n >= 2 ? `<b>${n} days in a row</b> with both pets in the book${done ? '' : '. Today\'s would make ' + (n + 1)}.` : n === 1 ? (done ? 'Both pets are in today. Tomorrow starts a streak.' : 'Both pets were in yesterday. Today\'s would make two in a row.') : 'Each day both pets are in, a paw fills in here.';
+  return `<div class="sbstreak"><div class="sbpaws" aria-hidden="true">${cells.join('')}</div><p>${line}</p></div>`;
+}
+function checkMilestone() {
+  const { n } = petStreak(), st = skStore(), got = st.miles || [];
+  const m = MILESTONES.filter((x) => x <= n && !got.includes(x)).pop(); if (!m) return;
+  skSave({ miles: [...got, ...MILESTONES.filter((x) => x <= n)] });
+  if (!st.miles && n > 3) return; // a phone joining late doesn't replay old milestones
+  setTimeout(() => { toast(m === 99 ? 'Ninety-nine days of both your pets. The whole book.' : `${m} days in a row of both your pets. A paw for every one.`); pawBurst($('#sbToday')); skSound('chime'); }, 900);
+}
+
+// the paw nudge: sent from the other's empty polaroid, once a day
+async function sendPaw() {
+  if (skStore().paw === tkey) return;
+  try { await api('POST', { action: 'touch', who: me(), kind: 'paw' }); skSave({ paw: tkey }); skSound('pop'); buzz(14); toast(`A paw is on its way to ${nm(them())}.`); renderPets(); }
+  catch (e) { toast('That didn\'t send. Try again in a moment.'); }
+}
+
+// soft sounds, made on the spot (no files); the sound switch is shared with Play, and iPhone's silent switch mutes them
+function skSound(kind) {
+  if (cribStore().mute) return;
+  try {
+    if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; actx = new AC(); }
+    if (navigator.audioSession) { try { navigator.audioSession.type = 'ambient'; } catch (e) {} }
+    if (actx.state === 'suspended') actx.resume();
+    const t = actx.currentTime, out = actx.createGain(); out.connect(actx.destination);
+    const noise = (start, len, f, q, peak) => {
+      const n = Math.ceil(actx.sampleRate * len), buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const src = actx.createBufferSource(), bp = actx.createBiquadFilter(), g = actx.createGain(); src.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
+      g.gain.setValueAtTime(0.0001, start); g.gain.exponentialRampToValueAtTime(peak, start + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, start + len);
+      src.connect(bp); bp.connect(g); g.connect(out); src.start(start); src.stop(start + len + 0.02);
+    };
+    const tone = (start, f0, f1, len, peak, type = 'sine') => {
+      const o = actx.createOscillator(), g = actx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, start); o.frequency.exponentialRampToValueAtTime(f1, start + len * 0.6);
+      g.gain.setValueAtTime(0.0001, start); g.gain.exponentialRampToValueAtTime(peak, start + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, start + len);
+      o.connect(g); g.connect(out); o.start(start); o.stop(start + len + 0.02);
+    };
+    if (kind === 'rustle') { noise(t, 0.28, 2600, 0.7, 0.16); noise(t + 0.12, 0.34, 1500, 0.8, 0.12); }
+    else if (kind === 'shutter') { noise(t, 0.05, 3800, 1.2, 0.22); noise(t + 0.07, 0.07, 2400, 1.2, 0.18); }
+    else if (kind === 'pop') tone(t, 520, 900, 0.16, 0.16);
+    else if (kind === 'chime') [880, 1175, 1480].forEach((f, i) => tone(t + i * 0.1, f, f, 0.8, 0.09));
+  } catch (e) {}
+}
+function renderSbSound() { const m = !!cribStore().mute, b = $('#sbSound'); b.setAttribute('aria-pressed', m ? 'false' : 'true'); b.textContent = m ? 'Sound off' : 'Sound on'; }
+$('#sbSound').addEventListener('click', () => { const m = !cribStore().mute; cribSave({ mute: m }); renderSbSound(); const pb = $('#cbSound'); if (pb) { pb.setAttribute('aria-pressed', m ? 'false' : 'true'); pb.textContent = m ? 'Sound off' : 'Sound on'; } if (!m) skSound('pop'); });
+
 // ----- in the keepsake -----
 function doodleSVG(strokes) {
   return `<svg viewBox="0 0 ${PW} ${PH}" role="img" aria-label="A doodle page">${strokes.filter((s) => hexOk(s.color)).map((s) => `<path d="${pathD(parsePts(s.pts))}" fill="none" stroke="${s.color}" stroke-width="${+s.w}" stroke-linecap="round" stroke-linejoin="round"${s.w >= 30 ? ' opacity=".3" style="mix-blend-mode:multiply"' : ''}/>`).join('')}</svg>`;
@@ -1941,7 +2060,8 @@ async function keepSketch(K, foot) {
   // pets into each day of the book
   for (const box of K.querySelectorAll('.kpets[data-day]')) {
     const d = box.dataset.day;
-    box.innerHTML = [me(), them()].filter((w) => petOf(d, w)).map((w) => { const p = petOf(d, w); return `<figure><img alt="${escH(w === me() ? 'Your pet' : nm(them()) + "'s pet")}" data-src="${escH(`${d}|${w}|${p.at}`)}"><figcaption>${escH(p.caption)}<small>${escH(w === me() ? 'Yours' : nm(them()))}</small></figcaption></figure>`; }).join('');
+    box.innerHTML = [me(), them()].filter((w) => petOf(d, w)).map((w) => { const p = petOf(d, w); const r = reactOf(`pet:${d}:${w}`, w === me() ? them() : me()), rn = r ? ` · ${w === me() ? nm(them()) : 'you'} ${REACT[r.kind][1].replace(/ (for|at)$/, '')}${r.kind === 'paw' ? '' : ' it'}` : '';
+    return `<figure><img alt="${escH(w === me() ? 'Your pet' : nm(them()) + "'s pet")}" data-src="${escH(`${d}|${w}|${p.at}`)}"><figcaption>${escH(p.caption)}<small>${escH((w === me() ? 'Yours' : nm(them())) + rn)}</small></figcaption></figure>`; }).join('');
   }
   const pics = fillImgs(K.querySelectorAll('.kpets img[data-src]')).catch(() => {});
   try {

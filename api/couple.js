@@ -1,7 +1,7 @@
 // One endpoint for everything. The couple code is a bearer secret: it travels in the
 // x-couple header (never a query string, so it stays out of request logs) and only its
 // SHA-256 hash is stored.
-import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark, putTouch, getLetter, putLetter, hold, putThanks, getGame, putGame, seeGame, getPages, currentPage, getStrokes, lastDrawn, putStroke, goneStroke, turnPage, petMeta, petImages, putPet, deletePet } from '../lib/store.js';
+import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark, putTouch, getLetter, putLetter, hold, putThanks, getGame, putGame, seeGame, getPages, currentPage, getStrokes, lastDrawn, putStroke, goneStroke, turnPage, petMeta, petImages, putPet, deletePet, putReact } from '../lib/store.js';
 import crypto from 'node:crypto';
 import * as CRIB from '../public/crib.js';
 
@@ -129,7 +129,7 @@ export default async function handler(req, res) {
       const c = await getCouple(id);
       if (!c) return res.status(404).json({ error: 'not found' });
       const touches = {}, kinds = {}; for (const t of c.touches || []) { touches[t.who] = Number(t.at) || 0; kinds[t.who] = t.kind || 'beat'; }
-      return res.status(200).json({ settings: c.settings, marks: c.marks, touches, touchKinds: kinds, thanks: c.thanks || [], letters: shapeLetters(c.letters), game: brief(await getGame(id)), doodle: await doodleBrief(id), pets: await petMeta(id), shared: hasDb, now: Date.now() });
+      return res.status(200).json({ settings: c.settings, marks: c.marks, touches, touchKinds: kinds, thanks: c.thanks || [], reacts: c.reacts || [], letters: shapeLetters(c.letters), game: brief(await getGame(id)), doodle: await doodleBrief(id), pets: await petMeta(id), shared: hasDb, now: Date.now() });
     }
     if (req.method !== 'POST' || !req.body) return res.status(405).json({ error: 'method' });
     const a = req.body.action;
@@ -150,7 +150,7 @@ export default async function handler(req, res) {
     }
     if (a === 'touch') {
       if (!['a', 'b'].includes(req.body.who)) return res.status(400).json({ error: 'bad touch' });
-      return (await putTouch(id, req.body.who, Date.now(), req.body.kind === 'breathe' ? 'breathe' : 'beat')) ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'not found' });
+      return (await putTouch(id, req.body.who, Date.now(), ['breathe', 'paw'].includes(req.body.kind) ? req.body.kind : 'beat')) ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'not found' });
     }
     if (a === 'hold') {
       if (!['a', 'b'].includes(req.body.who)) return res.status(400).json({ error: 'bad hold' });
@@ -226,6 +226,13 @@ export default async function handler(req, res) {
       const p = cleanPet(req.body);
       if (!p) return res.status(400).json({ error: 'bad photo' });
       return (await putPet(id, p)) ? res.status(200).json(p.img ? { ok: true, at: p.at } : { ok: true }) : res.status(404).json({ error: 'not found' });
+    }
+    if (a === 'react') {
+      // a photo can only be reacted to by the other one; a doodle page by either
+      const who = W(req.body.who), t = String(req.body.target || ''), kind = ['heart', 'paw', 'spark', ''].includes(req.body.kind) ? req.body.kind : null;
+      const m = /^pet:(\d{4}-\d{2}-\d{2}):([ab])$/.exec(t), pg = /^page:([1-9]\d{0,4})$/.test(t);
+      if (!who || kind === null || !(m || pg) || (m && m[2] === who)) return res.status(400).json({ error: 'bad reaction' });
+      return (await putReact(id, { target: t, who, kind, at: Date.now() })) ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'not found' });
     }
     if (a === 'unpet') {
       if (!DAY.test(req.body.day || '') || !W(req.body.who)) return res.status(400).json({ error: 'bad photo' });

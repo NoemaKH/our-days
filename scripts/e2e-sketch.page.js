@@ -19,7 +19,7 @@
     const benPet = (day, cap) => { const c = pic(600, 750, 200); const src = c.toDataURL('image/jpeg', 0.7); return api({ action: 'pet', who: 'b', day, img: src, thumb: src, w: 600, h: 750, caption: cap }); };
     R.barButtons = document.querySelectorAll('#facebar button').length; R.labelW = [...document.querySelectorAll('#facebar button')].map((b) => b.textContent + ':' + b.querySelector('span').getBoundingClientRect().width.toFixed(1) + '/' + b.getBoundingClientRect().width.toFixed(1)).join(' ');
     R.clipped = [...document.querySelectorAll('#facebar button')].filter((b) => { const s = b.querySelector('span'), r = s.getBoundingClientRect(), q = b.getBoundingClientRect(); return r.width > q.width || r.left < q.left - 0.5 || r.right > q.right + 0.5; }).map((b) => b.textContent);
-    { const all = JSON.parse(localStorage.getItem('ourdays.sketch') || '{}'); all[code] = { pend: [{ id: 'offline01', who: 'a', color: '#2A6B4F', w: 6, pts: '850,60 900,110 950,60', dur: 300, page: 1, at: Date.now() }] }; localStorage.setItem('ourdays.sketch', JSON.stringify(all)); }
+    { const all = JSON.parse(localStorage.getItem('ourdays.sketch') || '{}'); all[code] = { ...(all[code] || {}), pend: [{ id: 'offline01', who: 'a', color: '#2A6B4F', w: 6, pts: '850,60 900,110 950,60', dur: 300, page: 1, at: Date.now() }] }; localStorage.setItem('ourdays.sketch', JSON.stringify(all)); }
         $('#facebar [data-go="sketch"]').click(); await until(() => /lines? by you/.test($('#sbCanvas').getAttribute('aria-label')) && !/Opening/.test($('#sbWho').textContent));
     await until(() => /: 1 line by you/.test($('#sbCanvas').getAttribute('aria-label')), 4000);
     R.offlineShown = /: 1 line by you/.test($('#sbCanvas').getAttribute('aria-label'));
@@ -43,6 +43,12 @@
     await api({ action: 'stroke', who: 'b', page: 1, id: 'benline1', color: '#C0566B', w: 16, pts: '600,900 700,1000 800,1100 900,1200', dur: 600 });
     const inked = () => { const c = $('#sbCanvas'), x = c.getContext('2d'), w = c.width, h = c.height; const im = x.getImageData(Math.round(w * 0.55), Math.round(h * 0.65), Math.round(w * 0.4), Math.round(h * 0.3)).data; let n = 0; for (let i = 3; i < im.length; i += 4) if (im[i] > 0) n++; return n; };
     await until(() => inked() > 20, 6000); R.benInk = inked(); R.who = $('#sbWho').textContent; R.blankLine = '';
+    // the prompt, a heart for the page, and Ben's sticker arriving
+    R.prompt = $('#sbPrompt').textContent;
+    $('#sbLove').click(); await wait(600);
+    R.loveMine = (await (await fetch('/api/couple', { headers: { 'x-couple': code } })).json()).reacts.some((x) => x.target === 'page:1' && x.who === 'a' && x.kind === 'heart') && $('#sbLove').getAttribute('aria-pressed') === 'true';
+    await api({ action: 'react', who: 'b', target: 'page:1', kind: 'spark' }); document.dispatchEvent(new Event('visibilitychange'));
+    await until(() => /Ben lit up at doodle page 1/.test($('#toast').textContent), 4000); R.loveToast = $('#toast').textContent; R.stickers = document.querySelectorAll('#sbStick .sbst').length;
     await stop('doodle');
     // a second line, then undo: only Ada's own last line goes
     await drawLine([[150, 600], [300, 650], [450, 700]]); await wait(1500);
@@ -77,6 +83,9 @@
     R.myPetSize = { img: await sz(true), thumb: await sz(false) };
     $('#sbCap').value = 'Pip, sun-drunk'; $('#sbCap').dispatchEvent(new Event('change')); await wait(800);
     st = await (await fetch('/api/couple', { headers: { 'x-couple': code } })).json(); R.caption = (st.pets.find((p) => p.who === 'a') || {}).caption;
+    // Ben's slot is empty: send him a paw
+    R.pawBtn = !!$('#sbPaw'); $('#sbPaw').click(); await until(() => $('.sbpawsent'), 3000);
+    R.pawSent = !!$('.sbpawsent') && (await (await fetch('/api/couple', { headers: { 'x-couple': code } })).json()).touchKinds.a === 'paw';
     R.axePets = await axe('#face-sketch');
     // Ben's photos: one for yesterday (the book so far), and today's while Ada is away
     await benPet(yk, 'Moss on the rug'); await api({ action: 'pet', who: 'a', day: yk, img: (await (await fetch('/api/couple', { headers: { 'x-couple': code, 'x-part': 'pets', 'x-days': yk } })).json()).pets[0].src, thumb: (await (await fetch('/api/couple', { headers: { 'x-couple': code, 'x-part': 'pets', 'x-days': yk } })).json()).pets[0].src, w: 600, h: 750, caption: 'Pip and the box' });
@@ -88,6 +97,16 @@
     R.theirPetImg = document.querySelectorAll('#sbToday .pol:not(.empty) img[src^="data:"]').length === 2; R.both = !!$('.sbboth');
     await until(() => document.querySelector('#sbBook .sbpage img[src^="data:"]'), 4000);
     R.bookPage = ($('#sbBook .sbday') || {}).textContent;
+    R.streak = $('.sbstreak p').textContent;
+    // reactions on photos, both ways, and a paw from Ben
+    $('#sbToday [data-react^="pet:"][data-kind="heart"]').click(); await wait(600);
+    R.reactMine = (await (await fetch('/api/couple', { headers: { 'x-couple': code } })).json()).reacts.some((x) => x.target === `pet:${tk}:b` && x.who === 'a' && x.kind === 'heart') && !!$('#sbToday .pol[data-k^="' + tk + '|b"] .sbon');
+    await api({ action: 'react', who: 'b', target: `pet:${tk}:a`, kind: 'paw' }); document.dispatchEvent(new Event('visibilitychange'));
+    await until(() => /Ben sent a paw for today's pet photo/.test($('#toast').textContent), 4000); R.reactToast = $('#toast').textContent;
+    R.badgeOnMine = !!$('#sbToday .pol[data-k^="' + tk + '|a"] .sbon');
+    await api({ action: 'touch', who: 'b', kind: 'paw' }); await wait(300); document.dispatchEvent(new Event('visibilitychange'));
+    await until(() => /Ben sent you a paw/.test($('#toast').textContent), 4000); R.pawToast = $('#toast').textContent;
+    $('#sbSound').click(); R.soundSync = $('#sbSound').getAttribute('aria-pressed') === 'false' && $('#cbSound').textContent === 'Sound off'; $('#sbSound').click();
     await stop('pets');
     $('#sbToday button.ph[data-who="b"]').click(); const shown = await until(() => !$('#sbLight').hidden && /^data:/.test($('#sbLightImg').src), 4000);
     $('#sbLight').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(100); R.lightbox = shown && $('#sbLight').hidden;

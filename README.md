@@ -34,6 +34,8 @@ The app is a cube. Swipe left or right to turn the ring of six (Day, Calendar, T
 - **Our charts:** a birth chart for each of you with an in-depth reading (sect, chart ruler, elements, each planet's sign, house, dignity and aspects), annual profection years, both charts together (Ptolemy's luminary test, aspects, house overlays), a midpoint composite and a Davison relationship chart. Each claim is cited to the tradition's own texts (Ptolemy, Valens, Lilly, Hand, Davison), and the page also summarises what controlled studies have found (Carlson 1985; Ertel 2009; Dean and Kelly 2003). Belief tradition, not fact.
 - **Keepsake and settings:** a printable book of your days (with your pet photos on their days, and every doodle page), sharing links, dates and birth details.
 
+Small extras in the Sketchbook: a doodle prompt of the day (an invitation, never a rule); a heart, paw or spark you can leave on the other's photo or on a doodle page; a "send a paw" nudge from the other's empty polaroid, once a day; a streak counting the days in a row both pets are in the book; and soft sounds made on the phone itself (no sound files), sharing one switch with Play and muted by the iPhone's silent switch.
+
 ## On the Home Screen, and as a widget
 
 **Home Screen app.** In Safari, tap Share, then Add to Home Screen. iPhone gives the Home Screen app its own memory, so the first time it opens it asks for this phone's link: copy "Link for this phone" from Settings and sharing (in Safari) and paste it once.
