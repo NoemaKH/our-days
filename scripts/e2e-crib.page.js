@@ -31,6 +31,7 @@
     btns()[0].click(); await wait(50); R.btnOne = $('#cbGo').disabled; btns()[1].click(); await wait(50); btns()[2].click(); await wait(50);
     R.selTwo = document.querySelectorAll('#cbHand .cbc.sel').length; R.btnTwo = !$('#cbGo').disabled && /Send these two/.test($('#cbGo').textContent);
     $('#cbGo').click(); await until(() => /turn|lead/i.test(($('#cbStatus') || {}).textContent || ''));
+    const G0 = (await ada()).game; R.cutCard = { w: Math.round($('.cbdeck .starter').getBoundingClientRect().width), crib: Math.round(($('.cbcrib .cbimg') || $('.cbempty')).getBoundingClientRect().width), name: $('.cbcutn').textContent };
     R.axePeg = await axe();
     R.afterDiscard = $('#cbStatus').textContent; R.starterShown = !!$('.cbdeck .starter'); R.hand4 = btns().length; R.pres1 = $('#cbPres').textContent;
     // play the first hand out: Ada taps, Ben plays through the API
@@ -108,6 +109,31 @@
       R.aside = ($('.cbaway') || {}).textContent || ''; R.asideCard = [...document.querySelectorAll('.cbgames li')].map((x) => x.textContent).join(' | '); }
     $('#cubeBtn').click(); await wait(100); R.ovCards = document.querySelectorAll('#overview .ovcard').length; R.ovPlay = ($('#overview .ovcard[data-go="play"] .ovsum') || {}).textContent; $('#ovClose').click();
     R.small = [...document.querySelectorAll('#face-play button,#facebar button')].filter((e) => e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().height < 44 ).map((e) => e.className || e.textContent).slice(0, 5);
+    // every way a go can happen, set out on the table in turn (the poll is answered with staged hands, so nothing is left to the deal)
+    {
+      $('#facebar [data-go="play"]').click(); await wait(400);
+      const real = window.fetch, pl = (who, card, count, round = 0) => ({ who, card, count, pts: 0, round }), ev = (p) => ({ who: p.who, kind: 'play', card: p.card, count: p.count });
+      let v = (await ada()).v, cur = null;
+      window.fetch = (u, o) => (o && o.headers && o.headers['x-part'] === 'game' && o.headers['x-who'] === 'a' ? Promise.resolve(new Response(JSON.stringify({ game: cur, v, seen: { a: 0, b: 0 }, now: Date.now() }), { status: 200 })) : real(u, o));
+      const base = [pl('a', 'TS', 10), pl('b', '8D', 18), pl('a', 'TH', 28)];
+      const stage = async (name, { count, said = null, turn, a = ['9S', 'JH'], b = 2, played = base, extra = [], goes = 0 }) => {
+        cur = { ...JSON.parse(JSON.stringify(G0)), n: 90, hand: 1, phase: 'peg', prev: null, last: null, starter: '5H', hands: { a, b }, peg: { count, said, turn, last: played[played.length - 1].who, seq: [], played, goes }, events: [...played.map(ev), ...extra] };
+        v += 1; for (const m of document.querySelectorAll('.cbmoment')) m.remove();
+        const was = $('#cbStatus') && $('#cbStatus').innerHTML; await until(() => $('#cbStatus') && $('#cbStatus').innerHTML !== was, 8000); await wait(60);
+        const o = { text: $('#cbStatus').textContent, tag: ($('.cbgob') || {}).textContent || '', flash: ($('.cbmoment') || {}).textContent || '' };
+        scrollTo(0, 0); await wait(50); o.hand = Math.round($('#cbHand').getBoundingClientRect().bottom + scrollY);
+        if (name === 'theirs') { const s = $('#cbSide'); R.cutFits = s.scrollWidth <= s.clientWidth + 1; R.axeGo = await axe(); }
+        (R.go ||= {})[name] = o; await stop('go-' + name);
+      };
+      await stage('plain', { count: 18, turn: 'a', a: ['2S', '9S', 'JH'], played: base.slice(0, 2) });
+      await stage('theirs', { count: 28, said: 'b', turn: 'a', a: ['2S', 'JH'], extra: [{ who: 'b', kind: 'go', count: 28 }] });
+      await stage('plain2', { count: 18, turn: 'a', a: ['2S', '9S'], played: base.slice(0, 2) });
+      await stage('mine', { count: 28, said: 'a', turn: 'b', extra: [{ who: 'a', kind: 'go', count: 28 }] });
+      await stage('point', { count: 0, turn: 'a', goes: 1, extra: [{ who: 'a', kind: 'go', count: 28 }, { who: 'b', kind: 'go', pts: 1, why: 'one for the go' }] });
+      await stage('thirtyone', { count: 0, turn: 'b', goes: 1, b: 1, played: [...base, pl('a', '3C', 31)], extra: [{ who: 'a', kind: 'peg', pts: 2, why: 'thirty-one', card: '3C' }] });
+      await stage('out', { count: 18, said: 'b', turn: 'a', b: 0, a: ['2S', '9S'] });
+      window.fetch = real;
+    }
     R.pageWide = document.documentElement.scrollWidth > innerWidth + 1;
   } catch (e) { if (e === 'stop') return; R.error = String((e && e.stack) || e); }
   const p = document.createElement('pre'); p.id = '__r'; p.hidden = true; p.textContent = JSON.stringify(R);

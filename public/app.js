@@ -1174,6 +1174,21 @@ function cardBtn(c, { sel, dim, label, cls = '' } = {}) {
 const cardImg = (c, cls = '') => `<span class="cbimg ${cls}">${PLAY.A.cardSVG(c)}</span>`;
 const backImg = (cls = '') => `<span class="cbimg ${cls}">${PLAY.A.backSVG()}</span>`;
 
+// A go, a thirty-one or an empty hand changes whose turn it is without anyone tapping, so the status
+// line says what happened and what comes next, and keeps saying it until the next card is played.
+function goNote(g) {
+  const T = escH(nm(them())), n = g.peg.count, mine = g.peg.turn === me(), count = (w) => (Array.isArray(g.hands[w]) ? g.hands[w].length : g.hands[w]);
+  if (!n) {
+    const ev = g.events || []; let e = null;
+    for (let i = ev.length - 1; i >= 0 && ev[i].kind !== 'play'; i--) if (ev[i].kind === 'go' && ev[i].pts || ev[i].why === 'thirty-one') { e = ev[i]; break; }
+    if (!e) return null;
+    const to = e.who === me() ? 'you' : T, next = `The count starts again at 0. <b>${mine ? 'You lead' : T + ' leads'}.</b>`;
+    return e.kind === 'go' ? { tag: 'Go', head: `One point to ${to}.`, text: `Neither of you could play under 31. ${next}` } : { tag: '31', head: `Two points to ${to}.`, text: next };
+  }
+  const s = g.peg.said; if (!s) return null;
+  if (s === me()) return count(s) ? { tag: 'Go', head: 'You can\'t play.', text: `Your cards would all pass 31. ${T} plays on from <b>${n}</b>.` } : { tag: 'Out', head: 'You\'re out of cards.', text: `${T} plays on from <b>${n}</b>.` };
+  return count(s) ? { tag: 'Go', head: `${T} can't play.`, text: `Your turn again, from <b>${n}</b>.` } : { tag: 'Out', head: `${T} is out of cards.`, text: `Your turn again, from <b>${n}</b>.` };
+}
 function statusOf(g) {
   const T = escH(nm(them())), dealerMine = g.dealer === me();
   if (g.phase === 'discard') {
@@ -1184,6 +1199,7 @@ function statusOf(g) {
   if (g.phase === 'peg') {
     const n = g.peg.count;
     const teach = cribStore().taught ? '' : ' Tap a card, then tap it again to play.';
+    const note = goNote(g); if (note) return `<span class="cbgo"><b class="cbgob">${note.tag}</b> <span><strong>${note.head}</strong> ${note.text}</span></span>`;
     if (g.peg.turn === me()) return n ? `Your turn. The count is <b>${n}</b>.${teach}` : `Your lead.${teach}`;
     return `${T}'s turn. The count is <b>${n}</b>.`;
   }
@@ -1200,12 +1216,12 @@ function eventsText(g) {
   for (let i = 0; i < ev.length; i++) {
     const e = ev[i];
     if (e.kind === 'discard') out.push(`${who2(e.who)} sent two to the crib.`);
-    else if (e.kind === 'cut') out.push(`The starter is the ${A.cardName(e.card)}.`);
-    else if (e.kind === 'heels') out.push(`${e.who === me() ? 'You peg' : escH(nm(e.who)) + ' pegs'} two for his heels: the starter is a jack.`);
+    else if (e.kind === 'cut') out.push(`The cut card is the ${A.cardName(e.card)}.`);
+    else if (e.kind === 'heels') out.push(`${e.who === me() ? 'You peg' : escH(nm(e.who)) + ' pegs'} two for his heels: the cut card is a jack.`);
     else if (e.kind === 'play') {
       const pts = []; while (ev[i + 1] && ev[i + 1].kind === 'peg' && ev[i + 1].card === e.card) { i++; pts.push(`${ev[i].why} for ${ev[i].pts}`); }
       out.push(`${who2(e.who)} played the ${A.cardName(e.card)}: ${e.count}${pts.length ? ', ' + pts.join(' and ') : ''}.`);
-    } else if (e.kind === 'go' && !e.pts) out.push(`${who2(e.who)} ${e.who === me() ? 'say' : 'says'} go.`);
+    } else if (e.kind === 'go' && !e.pts) out.push(`${who2(e.who)} ${e.who === me() ? 'say' : 'says'} go: no card fits under 31.`);
     else if (e.kind === 'go') out.push(`${who2(e.who)}: ${e.why}.`);
     else if (e.kind === 'show' || e.kind === 'crib') out.push(`${e.who === me() ? 'Your' : escH(nm(e.who)) + '\'s'} ${e.kind === 'crib' ? 'crib' : 'hand'}: ${e.pts}.`);
   }
@@ -1271,7 +1287,7 @@ function renderPlay() {
       if (!round.length && prev.length) pile += '<span class="cbreset">back to 0</span>';
     }
     $('#cbSide').innerHTML = `<div class="cbcount"><span class="cblabel">Count</span><b>${g.phase === 'peg' ? g.peg.count : '·'}</b></div>
-      <div class="cbpair"><div class="cbdeck"><span class="cblabel">Starter</span>${g.starter ? cardImg(g.starter, 'sm starter') : backImg('sm')}</div>
+      <div class="cbpair"><div class="cbdeck"><span class="cblabel">Cut${g.starter ? ` <b class="cbcutn">${A.short(g.starter)}</b>` : ' card'}</span>${g.starter ? cardImg(g.starter, 'sm starter') : backImg('sm starter')}</div>
       <div class="cbcrib"><span class="cblabel">${g.dealer === me() ? 'Your' : T + '\'s'} crib</span>${cribN ? backImg('sm') : '<span class="cbempty"></span>'}<span class="cbn">${cribN}/4</span></div></div>
       <div class="cbopp" aria-label="${T} holds ${theirN} ${theirN === 1 ? 'card' : 'cards'}">${Array.from({ length: theirN }, () => backImg('xs')).join('')}<span>${T} · ${theirN}</span></div>`;
     if (g.phase === 'peg') h += `<div class="cbtable"><div class="cbpiles" role="group" aria-label="On the table">${pile}</div></div>`;
@@ -1421,12 +1437,13 @@ function showStages(g, from) {
   return out;
 }
 // big moments get their own line, a chime and stars from the moon
-function moment(text, big) {
+function moment(text, big, quiet) {
   const b = $('#cbBoard'); if (!b) return;
   b.querySelectorAll('.cbmoment').forEach((x) => x.remove());
   const m = document.createElement('div'); m.className = 'cbmoment' + (big ? ' big' : ''); m.setAttribute('role', 'status'); m.textContent = text; b.append(m);
   setTimeout(() => m.remove(), big ? 4200 : 3000);
-  if (!calm.matches) { cheer(false, big ? 30 : 14); }
+  if (quiet) tock('chime');
+  else if (!calm.matches) { cheer(false, big ? 30 : 14); }
   else tock('chime');
 }
 function bigHand(p) {
@@ -1437,7 +1454,9 @@ function bigHand(p) {
 function moments(evs) {
   for (const e of evs) {
     const mine = e.who === me(), w = mine ? 'You' : nm(e.who);
-    if (e.kind === 'heels') moment(`His heels! ${w} ${mine ? 'peg' : 'pegs'} two.`);
+    if (e.kind === 'go' && !e.pts) moment(`Go! ${mine ? 'You can\'t' : w + ' can\'t'} play.`, false, true);
+    else if (e.kind === 'go' && e.why === 'one for the go') moment(`Go! One point ${mine ? 'to you' : 'to ' + w}.`, false, true);
+    else if (e.kind === 'heels') moment(`His heels! ${w} ${mine ? 'peg' : 'pegs'} two.`);
     else if (e.kind === 'peg' && e.why === 'thirty-one') moment(`Thirty-one for two, ${mine ? 'to you' : 'to ' + w}.`);
     else if (e.kind === 'peg' && e.why === 'four of a kind') moment(`Four of a kind: twelve, ${mine ? 'to you' : 'to ' + w}!`, true);
     else if (e.kind === 'peg' && e.why === 'three of a kind') moment(`Three of a kind: six, ${mine ? 'to you' : 'to ' + w}.`);
@@ -1493,8 +1512,10 @@ $('#cbOver').addEventListener('click', () => {
 // while the page is open and draws new lines in the way they were drawn. "Turn the page" keeps the
 // finished one for the keepsake. The pet love book holds one photo each a day, as taped polaroids.
 const LS_SK = 'ourdays.sketch', PW = 1000, PH = 1333;
-const INKS = [['#14386B', 'Prussian blue'], ['#B07A1E', 'Gold'], ['#2A6B4F', 'Moss'], ['#C0566B', 'Rose'], ['#2F7F9A', 'Sea'], ['#7A5BA6', 'Lilac'], ['#23211F', 'Sumi black'],
-  ['#C8452D', 'Vermilion'], ['#E3A72F', 'Marigold'], ['#6C9A36', 'Leaf'], ['#5E9BD6', 'Sky'], ['#7A3762', 'Plum'], ['#E58FA0', 'Blush'], ['#6B4A32', 'Walnut']];
+// in rainbow order, then pink, brown and black. Lines keep their own colour, so this list can change freely.
+const INKS = [['#C8452D', 'Vermilion'], ['#E77F2E', 'Persimmon'], ['#B07A1E', 'Gold'], ['#EFC233', 'Sunflower'], ['#6C9A36', 'Leaf'], ['#2A6B4F', 'Moss'], ['#2F7F9A', 'Sea'],
+  ['#5E9BD6', 'Sky'], ['#14386B', 'Prussian blue'], ['#7A5BA6', 'Lilac'], ['#C0566B', 'Rose'], ['#E58FA0', 'Blush'], ['#6B4A32', 'Walnut'], ['#23211F', 'Sumi black']];
+const FIRST_INK = { a: '#14386B', b: '#B07A1E' };
 const NIBS = [[6, 'Fine pen', 8], [16, 'Bold pen', 14], [42, 'Watercolour wash', 0]];
 const TAPES = ['#C99B4A', '#9DB8D9', '#D99AA5', '#8FBF9F', '#C9B6E4'];
 let doodleB = null, petList = [], petsKnown = false;
@@ -1584,14 +1605,9 @@ function skPoll(on) {
 // ----- the doodle page -----
 function buildTools() {
   const st = skStore();
-  if (!SK.ink) SK.ink = hexOk(st.ink || '') ? st.ink : INKS[me() === 'a' ? 0 : 1][0];
+  if (!SK.ink) SK.ink = INKS.some((n) => n[0] === st.ink) ? st.ink : FIRST_INK[me()] || FIRST_INK.a;
   if (!SK.nib) SK.nib = NIBS.some((n) => n[0] === st.nib) ? st.nib : 6;
   $('#sbInks').innerHTML = INKS.map(([c, n]) => `<button role="radio" aria-checked="${c === SK.ink}" tabindex="${c === SK.ink ? 0 : -1}" data-ink="${c}" aria-label="${n}" style="--c:${c}"><i></i></button>`).join('');
-  { // fourteen inks in one row that scrolls sideways; keep the chosen one in view without moving the page
-    const box = $('#sbInks'), on = box.querySelector('[aria-checked="true"]');
-    if (on && (on.offsetLeft < box.scrollLeft || on.offsetLeft + on.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
-    box.classList.toggle('end', box.scrollLeft + box.clientWidth >= box.scrollWidth - 2);
-  }
   $('#sbNibs').innerHTML = NIBS.map(([w, n, d]) => `<button role="radio" aria-checked="${w === SK.nib}" tabindex="${w === SK.nib ? 0 : -1}" data-nib="${w}" aria-label="${n}"${d ? '' : ' class="wash"'}><i${d ? ` style="width:${d}px;height:${d}px"` : ''}></i></button>`).join('');
 }
 function radioKeys(box, attr, set) {
@@ -1602,8 +1618,20 @@ function radioKeys(box, attr, set) {
     set(bs[(i + d + bs.length) % bs.length].dataset[attr]); box.querySelector('[aria-checked="true"]').focus();
   });
 }
-$('#sbInks').addEventListener('scroll', (e) => { const b = e.currentTarget; b.classList.toggle('end', b.scrollLeft + b.clientWidth >= b.scrollWidth - 2); }, { passive: true });
-radioKeys($('#sbInks'), 'ink', (c) => { SK.ink = c; skSave({ ink: c }); buildTools(); });
+const setInk = (c) => { SK.ink = c; skSave({ ink: c }); buildTools(); };
+radioKeys($('#sbInks'), 'ink', setInk);
+{ // the ink ribbon: tap a colour, or slide along it; its name floats above the finger
+  const box = $('#sbInks'); let on = false;
+  const pick = (e) => {
+    const r = box.getBoundingClientRect(), i = Math.max(0, Math.min(INKS.length - 1, Math.floor((e.clientX - r.left) / r.width * INKS.length)));
+    box.dataset.name = INKS[i][1]; box.style.setProperty('--x', Math.max(44, Math.min(r.width - 44, (i + .5) * r.width / INKS.length)) + 'px');
+    if (INKS[i][0] !== SK.ink) setInk(INKS[i][0]);
+  };
+  box.addEventListener('pointerdown', (e) => { if (!e.isPrimary || e.button) return; on = true; try { box.setPointerCapture(e.pointerId); } catch (x) {} box.classList.add('sliding'); pick(e); });
+  box.addEventListener('pointermove', (e) => { if (on && e.isPrimary) pick(e); });
+  const end = () => { on = false; box.classList.remove('sliding'); };
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(t, end);
+}
 radioKeys($('#sbNibs'), 'nib', (w) => { SK.nib = +w; skSave({ nib: +w }); buildTools(); });
 
 let skDpr = 1;
@@ -2147,7 +2175,7 @@ for (const b of document.querySelectorAll('#facebar button')) b.addEventListener
 // swipe left/right turns the ring; never from the drawing pad, the breath circle, a chart wheel or a field
 {
   let sx = 0, sy = 0, ok = false;
-  $('#cube').addEventListener('touchstart', (e) => { const t = e.touches[0]; ok = e.touches.length === 1 && !e.target.closest('#pad,#breath,.wheel,input,textarea,select,.grid,#cbHand,.cbshow,#sbLive'); sx = t.clientX; sy = t.clientY; }, { passive: true });
+  $('#cube').addEventListener('touchstart', (e) => { const t = e.touches[0]; ok = e.touches.length === 1 && !e.target.closest('#pad,#breath,.wheel,input,textarea,select,.grid,#cbHand,.cbshow,#sbLive,#sbInks'); sx = t.clientX; sy = t.clientY; }, { passive: true });
   $('#cube').addEventListener('touchend', (e) => {
     if (!ok) return; ok = false; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
     if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;

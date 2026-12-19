@@ -167,7 +167,7 @@ body.hasbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 .cbdeck,.cbcrib{text-align:center}.cbn{display:block;font-size:11px;opacity:.8;margin-top:3px}
 .cbempty{display:inline-block;width:46px;height:64px;border:1px dashed #F5F1E655;border-radius:7px}
 .cbcount{text-align:center}.cbcount>b{display:block;font:700 30px/1 Inter,system-ui,sans-serif;color:#F2DE9E}
-.cbpiles{position:relative;height:78px;margin-top:6px}
+.cbpiles{position:relative;height:66px;margin-top:2px}
 .cbpile{position:absolute;top:0;left:calc(50% - 26px + (var(--i) - 1.5) * 20px);width:44px;line-height:0;border-radius:7px;box-shadow:0 2px 6px rgba(0,0,0,.4)}
 .cbpile .pcard{width:100%;height:auto}.cbpile.mine{box-shadow:0 0 0 2px #A9C3EA,0 2px 6px rgba(0,0,0,.4)}.cbpile.theirs{box-shadow:0 0 0 2px #F2DE9E,0 2px 6px rgba(0,0,0,.4)}
 .cbpile.old{opacity:.45}.cbpile.fresh{animation:lay .45s cubic-bezier(.2,.8,.3,1.2) both}
@@ -191,6 +191,12 @@ body.hasbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 .cbrow{display:flex;align-items:center;gap:4px}.cbplus{color:var(--mute);margin:0 2px}
 .cbrow .cbimg{transition:transform .2s}.cbrow .cbimg.lit{transform:translateY(-6px)}.cbrow .cbimg.lit .pcard{box-shadow:0 0 0 2.5px var(--gold)}
 .cbimg.starter .pcard{box-shadow:0 0 0 2px #E2C27A}
+.cbside .cbimg.starter{width:62px}.cbside .cbimg.starter .pcard{box-shadow:0 0 0 2.5px #E2C27A,0 4px 12px rgba(0,0,0,.45)}
+.cbdeck .cblabel{opacity:1;white-space:nowrap;line-height:16px}.cbcutn{font-weight:800;font-size:15px;color:#F2DE9E}
+.cbside .cbpair{align-items:flex-start}.cbside .cbcrib{max-width:48px;overflow-wrap:anywhere}
+.cbrow .cbimg.starter{width:58px}
+.cbgo{display:flex;align-items:center;gap:10px;padding:7px 12px 7px 8px;border:1.5px solid var(--gold);border-radius:14px;background:var(--bg);font-size:14px;line-height:1.3;text-align:left}.cbgo b{font-size:inherit}
+.cbgo .cbgob{flex:none;padding:8px 10px;border-radius:9px;background:#F2DE9E;color:#0B1630;font:800 17px/1 Inter,system-ui,sans-serif;text-transform:uppercase}
 .cbrec{margin:8px 0 0;padding-left:20px}.cbitem{animation:say .4s ease-out both}.cbitem .link{display:inline-flex;align-items:center;margin:0;padding:4px 0;min-height:44px;font-weight:600;color:var(--ink);text-decoration:none;text-align:left}
 .cbitem.on .link{color:var(--leaf);text-decoration:underline}
 @keyframes say{from{opacity:0;transform:translateX(-6px)}}
@@ -371,13 +377,14 @@ footer a{color:var(--leaf)}
 @keyframes leaf{to{transform:rotateX(-115deg);opacity:.2}}
 .sbwho{min-height:20px;margin:6px 2px 0;font-size:14px;line-height:1.4;color:var(--mute)}
 .sbwho b{color:var(--ink)}
-.sbinks{display:flex;margin:2px -4px 0;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000)}
-.sbinks::-webkit-scrollbar{display:none}
-.sbinks button{flex:0 0 auto;scroll-snap-align:start}
-.sbinks.end{-webkit-mask:none;mask:none}
-.sbinks button,.sbnibs button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent}
-.sbinks i{display:block;width:28px;height:28px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--card),0 0 0 3px color-mix(in srgb,var(--ink) 30%,transparent)}
-.sbinks button[aria-checked="true"] i{box-shadow:0 0 0 3px var(--card),0 0 0 5.5px var(--ink)}
+.sbinks{position:relative;display:flex;margin:2px -10px 0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.sbinks button{flex:1 1 0;min-width:0;height:44px;display:grid;align-items:center;padding:0;border:0;background:transparent}
+.sbnibs button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent}
+.sbinks i{display:block;height:30px;background:var(--c);pointer-events:none}
+.sbinks button:first-of-type i{border-radius:10px 0 0 10px}.sbinks button:last-of-type i{border-radius:0 10px 10px 0}
+.sbinks button[aria-checked="true"]{position:relative;z-index:1}
+.sbinks button[aria-checked="true"] i{height:38px;border-radius:8px;box-shadow:0 0 0 2px var(--card),0 0 0 4.5px var(--ink)}
+.sbinks.sliding::after{content:attr(data-name);position:absolute;left:var(--x);bottom:48px;transform:translateX(-50%);padding:5px 12px;border-radius:999px;background:var(--ink);color:var(--card);font-weight:700;font-size:14px;white-space:nowrap;pointer-events:none;z-index:4}
 .sbrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .sbnibs{display:flex;gap:2px;padding:0 2px;border-radius:999px;background:var(--soft)}
 .sbnibs i{display:block;border-radius:50%;background:var(--ink)}
@@ -618,9 +625,9 @@ body.hasbar #toast{bottom:calc(82px + env(safe-area-inset-bottom))}
         <details class="card cbmore"><summary>How cribbage plays</summary>
           <ol class="cbrules">
             <li><b>The deal.</b> Six cards each. Each of you sends two face down to the crib, which counts for whoever dealt. The deal takes turns.</li>
-            <li><b>The starter.</b> Then a card is cut and turned up. If it is a jack, the dealer pegs two "for his heels".</li>
+            <li><b>The cut card.</b> Then a card is cut and turned up; players also call it the starter. If it is a jack, the dealer pegs two "for his heels".</li>
             <li><b>The play.</b> Starting with the one who didn't deal, take turns laying a card and saying the running count, which can't pass 31. Peg 2 for making 15 or 31, 2 for a pair (6 for three of a kind, 12 for four), and the length of a run of three or more in the last cards played, in any order. Can't fit a card? The app says "go" for you; the other plays on, and whoever lays the last card under 31 pegs one. Then the count starts again.</li>
-            <li><b>The show.</b> Each hand is counted with the starter: the one who didn't deal first, then the dealer, then the crib. 2 for every combination making 15, 2 for each pair, the length of each run, 4 for a flush in the hand (5 with the starter; the crib needs all five), and 1 for the jack of the starter's suit, "his nob".</li>
+            <li><b>The show.</b> Each hand is counted with the cut card: the one who didn't deal first, then the dealer, then the crib. 2 for every combination making 15, 2 for each pair, the length of each run, 4 for a flush in the hand (5 with the cut card; the crib needs all five), and 1 for the jack of the cut card's suit, "his nob".</li>
             <li><b>The game.</b> First to 121 wins, the moment the peg gets there. Finishing with the other under 91 is a skunk; under 61, a double skunk.</li>
           </ol>
           <p class="basis">The table waits for you both. Play live, or make a move whenever you open it; the other phone sees it within a few seconds while it's open, and the Play button wears a dot when it's your move. Each phone is only sent its own cards. You both share one calendar code, though, so the app keeps an honest game honest but can't stop someone who tries to peek.</p>

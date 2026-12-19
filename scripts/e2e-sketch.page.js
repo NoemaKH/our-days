@@ -28,13 +28,20 @@
     R.tabs = [...document.querySelectorAll('.sbtabs [role=tab]')].map((b) => b.textContent).join('|');
     const pr = $('#sbPaper').getBoundingClientRect(); R.paperRatio = pr.height / pr.width;
     R.inks = document.querySelectorAll('#sbInks [role=radio]').length; R.nibs = document.querySelectorAll('#sbNibs [role=radio]').length;
-    { // the last ink is reachable by scrolling the row, and picking it sticks; then back to the first
-      const box = $('#sbInks'), first = box.querySelector('[role=radio][aria-checked=true]').dataset.ink;
-      box.scrollLeft = box.scrollWidth; await wait(50);
-      const last = [...box.querySelectorAll('[role=radio]')].pop(), lb = last.getBoundingClientRect(), bb = box.getBoundingClientRect();
-      last.click(); await wait(50);
-      R.lastInk = { seen: lb.left >= bb.left - 1 && lb.right <= bb.right + 1, picked: box.querySelector('[aria-checked=true]').dataset.ink === last.dataset.ink, endClass: box.classList.contains('end') };
-      box.querySelector('[data-ink="' + first + '"]').click(); await wait(50); R.lastInk.back = box.querySelector('[aria-checked=true]').dataset.ink === first && box.scrollLeft === 0;
+    { // every ink shows without scrolling, in hue order; a finger slid along the ribbon picks, and the cube stays put
+      const box = $('#sbInks'), all = () => [...box.querySelectorAll('[role=radio]')], chosen = () => box.querySelector('[aria-checked=true]').dataset.ink;
+      const first = chosen(), bb = box.getBoundingClientRect(), y = bb.top + 22;
+      const hue = (h) => { const [r, g, b] = [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)), M = Math.max(r, g, b), d = M - Math.min(r, g, b); return 60 * (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4); };
+      const hues = all().slice(0, 10).map((b) => hue(b.dataset.ink));
+      const at = (k) => { const r = all()[k].getBoundingClientRect(); return r.left + r.width / 2; };
+      const slide = async (from, to) => {
+        const t = (type, x) => { const el = all()[from], o = new Touch({ identifier: 1, target: el, clientX: x, clientY: y }); el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: type === 'touchend' ? [] : [o], changedTouches: [o] })); };
+        const p = (type, x) => box.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1, clientX: x, clientY: y }));
+        t('touchstart', at(from)); p('pointerdown', at(from)); const a = chosen(); p('pointermove', at(to)); const b = chosen(), name = box.dataset.name; p('pointerup', at(to)); t('touchend', at(to)); await wait(300);
+        return a === all()[from].dataset.ink && b === all()[to].dataset.ink && name === all()[to].getAttribute('aria-label') && !box.classList.contains('sliding') && !$('#face-sketch').hidden && $('#facebar [data-go=sketch]').getAttribute('aria-current') !== null;
+      };
+      R.ribbon = { fits: box.scrollWidth <= box.clientWidth + 1 && all().every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), order: hues.every((h, k) => !k || h > hues[k - 1]), width: +(bb.width / 14).toFixed(1), right: await slide(0, 13), left: await slide(13, 0) };
+      box.querySelector('[data-ink="' + first + '"]').click(); await wait(50); R.ribbon.tap = chosen() === first;
     }
     if ('/*FRAMEH*/') { scrollTo(0, 0); await wait(100); R.fold = { paper: Math.round($('#sbPaper').getBoundingClientRect().bottom), tools: Math.round($('.sbrow').getBoundingClientRect().bottom), view: innerHeight, bar: Math.round($('#facebar').getBoundingClientRect().height) }; }
     // Ada draws a line with her finger, top left

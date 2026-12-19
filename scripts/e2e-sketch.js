@@ -26,7 +26,7 @@ const checks = [
   [R.barButtons === 8 && !R.clipped.length, 'the bar has eight buttons, every label fits' + (R.clipped.length ? ': ' + R.clipped.join(', ') : '')],
   [R.faceShown && R.tabs === 'Doodle together|Pet love book', 'the Sketchbook face opens with two tabs'],
   [R.paperRatio > 1.3 && R.paperRatio < 1.36 && R.inks === 14 && R.nibs === 3, 'a 3:4 paper page, fourteen inks and three pens'],
-  [R.lastInk && R.lastInk.seen && R.lastInk.picked && R.lastInk.endClass && R.lastInk.back, 'the ink row scrolls to the last ink, picks it, and scrolls back to the chosen one: ' + JSON.stringify(R.lastInk)],
+  [R.ribbon && R.ribbon.fits && R.ribbon.order && R.ribbon.right && R.ribbon.left && R.ribbon.tap, 'all inks show at once in rainbow order; sliding either way picks and never turns the cube: ' + JSON.stringify(R.ribbon)],
   [R.myStroke && R.myStroke.who === 'a' && R.myStroke.pts.split(' ').length >= 5, 'a line drawn with a finger is saved to the shared page'],
   [R.benInk > 20, "Ben's line arrives on Ada's page by itself, without reloading" + ` (${R.benInk} inked pixels)`],
   [/Ben (drew here a moment ago|last drew here)/.test(R.who || ''), 'the page says when Ben last drew: ' + R.who],
