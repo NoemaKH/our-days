@@ -8,10 +8,11 @@
   "scripts": {
     "build:content": "node scripts/build-content.cjs",
     "dev": "node scripts/dev-server.js",
-    "test": "node scripts/test-api.js && node scripts/test-sky.cjs && node scripts/test-widget.mjs && node scripts/test-crib.mjs"
+    "test": "node scripts/test-api.js && node scripts/test-sky.cjs && node scripts/test-widget.mjs && node scripts/test-crib.mjs && node scripts/test-push.mjs"
   },
   "dependencies": {
-    "@neondatabase/serverless": "1.2.1"
+    "@neondatabase/serverless": "1.2.1",
+    "web-push": "3.6.7"
   },
   "engines": {
     "node": ">=20"

@@ -1,7 +1,8 @@
 // One endpoint for everything. The couple code is a bearer secret: it travels in the
 // x-couple header (never a query string, so it stays out of request logs) and only its
 // SHA-256 hash is stored.
-import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark, putTouch, getLetter, putLetter, hold, putThanks, getGame, putGame, seeGame, getPages, currentPage, getStrokes, lastDrawn, putStroke, goneStroke, turnPage, petMeta, petImages, putPet, deletePet, putReact } from '../lib/store.js';
+import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark, putTouch, getLetter, putLetter, hold, putThanks, getGame, putGame, seeGame, getPages, currentPage, getStrokes, lastDrawn, putStroke, goneStroke, turnPage, petMeta, petImages, putPet, deletePet, putReact, putPush, getPush, dropPush, toldPush } from '../lib/store.js';
+import { pushKeys, cleanSub, okEndpoint, tell, turnNotice } from '../lib/push.js';
 import crypto from 'node:crypto';
 import * as CRIB from '../public/crib.js';
 
@@ -89,6 +90,22 @@ export function cleanLetter(b, now = Date.now()) {
   return { who: b.who, opens: b.opens, tz, body, at: now };
 }
 
+// After a move, tell the other player's phones it is their turn, unless they are at the table and can see it.
+// A notice that can't be sent never fails the move.
+const AT_TABLE = 13000; // an open table is marked at most every 8 s, on a 2.5 s poll
+async function notify(id, before, after, who, seen) {
+  try {
+    const to = CRIB.other(who);
+    if (Date.now() - (seen[to] || 0) < AT_TABLE) return;
+    const subs = await getPush(id, to); if (!subs.length) return;
+    const c = await getCouple(id), n = turnNotice(before, after, who, c && c.settings.names); if (!n) return;
+    const due = n.once ? subs.filter((s) => s.told !== n.once) : subs; if (!due.length) return;
+    const { sent, dead } = await tell(due, { title: n.title, body: n.body });
+    if (dead.length) await dropPush(id, dead);
+    if (sent && n.once) await toldPush(id, to, n.once);
+  } catch (e) { console.error('notify failed', (e && e.name) || 'unknown'); }
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   // On Vercel without a database the in-memory store would silently lose data between
@@ -112,6 +129,7 @@ export default async function handler(req, res) {
       if (g && who && Date.now() - (g.seen[who] || 0) > 8000) { g.seen[who] = Date.now(); await seeGame(id, who, g.seen[who]); }
       return res.status(200).json(gameOut(g, who));
     }
+    if (req.method === 'GET' && req.headers['x-part'] === 'push') return res.status(200).json({ key: (await pushKeys()).publicKey });
     if (req.method === 'GET' && req.headers['x-part'] === 'doodle') {
       const pages = await getPages(id);
       if (!pages) return res.status(404).json({ error: 'not found' });
@@ -192,7 +210,32 @@ export default async function handler(req, res) {
       const nv = await putGame(id, next, v);
       if (!nv) return res.status(409).json(gameOut(await getGame(id), who, { error: 'moved on' }));
       const seen = g ? g.seen : { a: 0, b: 0 }; seen[who] = Date.now(); await seeGame(id, who, seen[who]);
+      await notify(id, g ? g.state : null, next, who, seen);
       return res.status(200).json(gameOut({ state: next, v: nv, seen }, who));
+    }
+    if (a === 'leave') {
+      // the table was closed or the phone put away: from now on a turn is worth a notice
+      const who = W(req.body.who); if (!who) return res.status(400).json({ error: 'bad leave' });
+      const g = await getGame(id); if (g === undefined) return res.status(404).json({ error: 'not found' });
+      if (g) await seeGame(id, who, Math.min(g.seen[who] || 0, Date.now() - AT_TABLE));
+      return res.status(200).json({ ok: true });
+    }
+    if (a === 'push') {
+      const who = W(req.body.who), sub = cleanSub(req.body.sub);
+      if (!who || !sub) return res.status(400).json({ error: 'bad subscription' });
+      return (await putPush(id, who, sub, Date.now())) ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'not found' });
+    }
+    if (a === 'unpush') {
+      if (!okEndpoint(req.body.endpoint)) return res.status(400).json({ error: 'bad subscription' });
+      await dropPush(id, [req.body.endpoint]); return res.status(200).json({ ok: true });
+    }
+    if (a === 'pushtest') {
+      // to this phone only, and only if it is signed up under this calendar
+      const who = W(req.body.who), mine = who ? (await getPush(id, who)).filter((s) => s.endpoint === req.body.endpoint) : [];
+      if (!mine.length) return res.status(404).json({ error: 'not signed up' });
+      const { sent, dead } = await tell(mine, { title: 'Cribbage notices are on', body: 'This is what it looks like when it\'s your turn.' });
+      if (dead.length) await dropPush(id, dead);
+      return sent ? res.status(200).json({ ok: true }) : res.status(502).json({ error: 'not delivered' });
     }
     if (a === 'stroke') {
       const x = cleanStroke(req.body);

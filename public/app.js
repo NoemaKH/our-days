@@ -1060,7 +1060,7 @@ function takeGame(j, force) {
 async function openPlay() {
   if (!couple || couple.local) { renderPlayOffline(); return; }
   try { await playLibs(); } catch (e) { $('#cbMain').innerHTML = '<p class="cbstatus">The game couldn\'t load. Check your connection and turn back to this face.</p>'; return; }
-  buildBoard();
+  buildBoard(); renderTell(); clearTell();
   PLAY.base = cribStore().look || null;
   try { takeGame(await gameGet(), true); } catch (e) { if (!PLAY.loaded) $('#cbMain').innerHTML = '<p class="cbstatus">Can\'t reach the table right now. It will try again in a moment.</p>'; }
   playPoll(true);
@@ -1505,6 +1505,72 @@ $('#cbOver').addEventListener('click', () => {
   if (confirm(`Start a new game? This one is set aside at ${PLAY.g.pegs[me()][0]} to ${PLAY.g.pegs[them()][0]} and noted in the scorecard, and ${nm(them())} will see that you set it aside.`)) playMove({ type: 'new', over: true });
 });
 { const m = !!cribStore().mute; $('#cbSound').setAttribute('aria-pressed', m ? 'false' : 'true'); $('#cbSound').textContent = m ? 'Sound off' : 'Sound on'; }
+
+// ----- turn notices: this phone asks, the server tells it when the other player has moved -----
+const LS_TELL = 'ourdays.notices', TELL = { key: null, sub: null, busy: false };
+const tellCan = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const tellApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const tellIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const tellBytes = (k) => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+async function tellKey() {
+  if (TELL.key == null) { const r = await fetch('/api/couple', { headers: { 'x-couple': couple.code, 'x-part': 'push' } }); if (!r.ok) throw new Error('push ' + r.status); TELL.key = (await r.json()).key || ''; }
+  return TELL.key;
+}
+async function renderTell() {
+  const card = $('#cbTell'); if (!couple || couple.local) { card.hidden = true; return; }
+  try { if (!(await tellKey())) { card.hidden = true; return; } } catch (e) { card.hidden = true; return; }
+  if (tellCan() && !TELL.busy) { try { const reg = await navigator.serviceWorker.getRegistration('/'); TELL.sub = reg ? await reg.pushManager.getSubscription() : null; } catch (e) { TELL.sub = null; } }
+  const on = !!(TELL.sub && store.get(LS_TELL)), T = nm(them()), say = (t) => { $('#cbTellText').textContent = t; };
+  let offer = false;
+  if (!tellCan()) say(tellIOS() && !tellApp() ? 'On an iPhone, notices come through the Home Screen app. Add Our days to your Home Screen (Settings and sharing, on the Keepsake face, has the steps), open it from there, and this card will offer them.' : 'This browser can\'t show notices. On an iPhone they need iOS 16.4 or later.');
+  else if (Notification.permission === 'denied') say('Notices are blocked on this phone. To allow them, open your phone\'s Settings, then Notifications, then Our days.');
+  else if (on) say(`On for this phone. You'll hear when ${T} has played and it's your move, and not while the table is open in front of you.`);
+  else { say(`Get a notice on this phone when ${T} has played and it's your move. ${T} can turn theirs on too, on their own phone.`); offer = true; }
+  $('#cbTellOn').hidden = !offer; $('#cbTellTest').hidden = $('#cbTellOff').hidden = !on || Notification.permission === 'denied'; $('#cbTellOn').disabled = $('#cbTellTest').disabled = $('#cbTellOff').disabled = TELL.busy; card.hidden = false;
+}
+// keep the server's copy right: the phone can change hands in Settings, or be given a new endpoint
+async function syncTell() {
+  if (!couple || couple.local || !tellCan() || !store.get(LS_TELL) || Notification.permission !== 'granted') return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/'), sub = reg && (await reg.pushManager.getSubscription()); if (!sub) return;
+    const sig = [couple.code, me(), sub.endpoint].join('|'); if (store.get(LS_TELL).sig === sig) return;
+    await api('POST', { action: 'push', who: me(), sub: sub.toJSON() }); store.set(LS_TELL, { sig });
+  } catch (e) {}
+}
+async function tellBusy(f) { if (TELL.busy) return; TELL.busy = true; renderTell(); try { await f(); } finally { TELL.busy = false; renderTell(); } }
+$('#cbTellOn').addEventListener('click', () => {
+  const asked = Notification.requestPermission(); // first, while the tap still counts
+  tellBusy(async () => {
+    try {
+      if ((await asked) !== 'granted') return;
+      await navigator.serviceWorker.register('/sw.js'); const reg = await navigator.serviceWorker.ready;
+      const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: tellBytes(await tellKey()) }));
+      await api('POST', { action: 'push', who: me(), sub: sub.toJSON() });
+      TELL.sub = sub; store.set(LS_TELL, { sig: [couple.code, me(), sub.endpoint].join('|') }); toast('Notices are on for this phone.');
+    } catch (e) { toast('Couldn\'t turn notices on. Check the connection and try again.'); }
+  });
+});
+$('#cbTellTest').addEventListener('click', () => tellBusy(async () => {
+  try { await api('POST', { action: 'pushtest', who: me(), endpoint: TELL.sub.endpoint }); toast('Sent. It should arrive in a few seconds.'); }
+  catch (e) { toast(e.status === 404 ? 'This phone has dropped off the list. Turn notices off and on again.' : 'The test couldn\'t be sent. Try again in a moment.'); }
+}));
+async function tellOff() {
+  let sub = TELL.sub; if (!sub && tellCan()) { try { const reg = await navigator.serviceWorker.getRegistration('/'); sub = reg && (await reg.pushManager.getSubscription()); } catch (e) {} }
+  store.del(LS_TELL); TELL.sub = null;
+  if (sub) { try { await api('POST', { action: 'unpush', endpoint: sub.endpoint }); } catch (e) {} try { await sub.unsubscribe(); } catch (e) {} }
+}
+$('#cbTellOff').addEventListener('click', () => tellBusy(async () => { await tellOff(); toast('Notices are off for this phone.'); }));
+// leaving the table: say so, so the next move is worth a notice
+function leaveTable() {
+  if (!couple || couple.local || !PLAY.g) return;
+  fetch('/api/couple', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', 'x-couple': couple.code }, body: JSON.stringify({ action: 'leave', who: me() }) }).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && typeof face !== 'undefined' && face === 'play') leaveTable(); });
+// the table is open: the notice and the badge have done their job
+async function clearTell() {
+  try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); const reg = tellCan() && (await navigator.serviceWorker.getRegistration('/')); if (reg) for (const n of await reg.getNotifications({ tag: 'cribbage' })) n.close(); } catch (e) {}
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.go === 'play' && settings && face !== 'play') turn('play'); });
 
 // ---------- the sketchbook: doodle together, and the pet love book ----------
 // One page both phones draw on, in page units (1000 wide, 1333 tall). Each line is sent when the
@@ -2123,7 +2189,7 @@ function markFace() {
   $('#cubeName').textContent = FACE_NAME[face];
   document.body.classList.toggle('slim', face !== 'day');
   document.body.classList.toggle('nofoot', face !== 'day' && face !== 'base');
-  if (face !== 'play') playPoll(false);
+  if (face !== 'play') { if (PLAY.pollT) leaveTable(); playPoll(false); }
   if (face !== 'sketch') skPoll(false);
   renderDots();
 }
@@ -2260,7 +2326,7 @@ function setWho(w) {
 }
 $('#leave').addEventListener('click', () => {
   if (!$('#leave').dataset.sure) { $('#leave').dataset.sure = '1'; $('#leave').textContent = 'Tap again to disconnect this device. Your calendar stays online.'; return; }
-  store.del(LS_C); couple = null; clearInterval(pollT); location.hash = ''; location.reload();
+  (async () => { await Promise.race([tellOff(), new Promise((r) => setTimeout(r, 3000))]); store.del(LS_C); couple = null; clearInterval(pollT); location.hash = ''; location.reload(); })();
 });
 
 // A Home Screen app keeps its own storage, so it starts empty: let it take the phone's link by paste.
@@ -2322,12 +2388,13 @@ async function start() {
   show('app'); document.body.classList.add('hasbar'); $('#facebar').hidden = false; $('#cubeBtn').hidden = false; showSync(); render(); markFace();
   if (!couple.local) {
     if (theirs(tkey) && !mine(tkey)) setTimeout(() => toast(`${nm(them())} drew their half today. Yours makes the X.`), 500);
-    clearInterval(pollT);
+    syncTell(); clearInterval(pollT);
     pollT = setInterval(async () => { if (document.hidden || pts || holding) return; try { await refresh(); } catch (e) {} }, 12000);
   }
 }
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !couple || !settings) return;
+  if (face === 'play') { clearTell(); renderTell(); }
   const old = tkey; setToday(); if (old !== tkey && sel === old) select(tkey);
   if (!couple.local) { try { await refresh(old !== tkey); } catch (e) {} }
 });
