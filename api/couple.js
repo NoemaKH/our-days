@@ -1,8 +1,8 @@
 // One endpoint for everything. The couple code is a bearer secret: it travels in the
 // x-couple header (never a query string, so it stays out of request logs) and only its
 // SHA-256 hash is stored.
-import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark, putTouch, getLetter, putLetter, hold, putThanks, getGame, putGame, seeGame, getPages, currentPage, getStrokes, lastDrawn, putStroke, goneStroke, turnPage, petMeta, petImages, putPet, deletePet, putReact, putPush, getPush, dropPush, toldPush } from '../lib/store.js';
-import { pushKeys, cleanSub, okEndpoint, tell, turnNotice } from '../lib/push.js';
+import { hasDb, hashCode, newCode, createCouple, getCouple, setSettings, putMark, deleteMark, putTouch, getLetter, putLetter, hold, putThanks, getGame, putGame, seeGame, getPages, currentPage, getStrokes, lastDrawn, putStroke, goneStroke, turnPage, petMeta, petImages, putPet, deletePet, putReact, putPush, getPush, dropPush, toldPush, claimAsks, putAnswer } from '../lib/store.js';
+import { pushKeys, cleanSub, okEndpoint, tell, turnNotice, askNotice } from '../lib/push.js';
 import crypto from 'node:crypto';
 import * as CRIB from '../public/crib.js';
 
@@ -97,12 +97,23 @@ async function notify(id, before, after, who, seen) {
   try {
     const to = CRIB.other(who);
     if (Date.now() - (seen[to] || 0) < AT_TABLE) return;
-    const subs = await getPush(id, to); if (!subs.length) return;
+    const subs = (await getPush(id, to)).filter((p) => p.turns); if (!subs.length) return;
     const c = await getCouple(id), n = turnNotice(before, after, who, c && c.settings.names); if (!n) return;
     const due = n.once ? subs.filter((s) => s.told !== n.once) : subs; if (!due.length) return;
     const { sent, dead } = await tell(due, { title: n.title, body: n.body });
     if (dead.length) await dropPush(id, dead);
     if (sent && n.once) await toldPush(id, to, n.once);
+  } catch (e) { console.error('notify failed', (e && e.name) || 'unknown'); }
+}
+
+// An answer to the day's question has been shared: tell the partner's phones that asked, once a day. A notice that can't be
+// sent never fails the answer.
+async function notifyAnswer(id, m) {
+  try {
+    const to = CRIB.other(m.who), due = await claimAsks(id, to, m.day); if (!due.length) return;
+    const c = await getCouple(id), both = !!(c && c.answers.some((x) => x.day === m.day && x.who === to));
+    const { dead } = await tell(due, askNotice(m.who, c && c.settings.names, both));
+    if (dead.length) await dropPush(id, dead);
   } catch (e) { console.error('notify failed', (e && e.name) || 'unknown'); }
 }
 
@@ -147,7 +158,7 @@ export default async function handler(req, res) {
       const c = await getCouple(id);
       if (!c) return res.status(404).json({ error: 'not found' });
       const touches = {}, kinds = {}; for (const t of c.touches || []) { touches[t.who] = Number(t.at) || 0; kinds[t.who] = t.kind || 'beat'; }
-      return res.status(200).json({ settings: c.settings, marks: c.marks, touches, touchKinds: kinds, thanks: c.thanks || [], reacts: c.reacts || [], letters: shapeLetters(c.letters), game: brief(await getGame(id)), doodle: await doodleBrief(id), pets: await petMeta(id), shared: hasDb, now: Date.now() });
+      return res.status(200).json({ settings: c.settings, marks: c.marks, touches, touchKinds: kinds, thanks: c.thanks || [], answers: c.answers || [], reacts: c.reacts || [], letters: shapeLetters(c.letters), game: brief(await getGame(id)), doodle: await doodleBrief(id), pets: await petMeta(id), shared: hasDb, now: Date.now() });
     }
     if (req.method !== 'POST' || !req.body) return res.status(405).json({ error: 'method' });
     const a = req.body.action;
@@ -174,6 +185,13 @@ export default async function handler(req, res) {
       if (!['a', 'b'].includes(req.body.who)) return res.status(400).json({ error: 'bad hold' });
       const now = Date.now(), r = await hold(id, req.body.who, req.body.on ? now + 4000 : 0);
       return r ? res.status(200).json({ now, together: !!req.body.on && r.other > now }) : res.status(404).json({ error: 'not found' });
+    }
+    if (a === 'answer') {
+      const x = { day: req.body.day, who: W(req.body.who), q: str(req.body.q, 200), text: str(req.body.text, 1000).trim(), at: Date.now() };
+      if (!DAY.test(x.day) || !x.who || !x.text || !/^.{9,}\?$/.test(x.q)) return res.status(400).json({ error: 'bad answer' });
+      if (!(await putAnswer(id, x))) return res.status(404).json({ error: 'not found' });
+      await notifyAnswer(id, x);
+      return res.status(200).json({ ok: true });
     }
     if (a === 'thanks') {
       if (!DAY.test(req.body.day) || !['a', 'b'].includes(req.body.who)) return res.status(400).json({ error: 'bad thanks' });
@@ -223,7 +241,7 @@ export default async function handler(req, res) {
     if (a === 'push') {
       const who = W(req.body.who), sub = cleanSub(req.body.sub);
       if (!who || !sub) return res.status(400).json({ error: 'bad subscription' });
-      return (await putPush(id, who, sub, Date.now())) ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'not found' });
+      return (await putPush(id, who, sub, Date.now(), { turns: req.body.turns !== false, asks: req.body.asks === true })) ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'not found' });
     }
     if (a === 'unpush') {
       if (!okEndpoint(req.body.endpoint)) return res.status(400).json({ error: 'bad subscription' });
@@ -233,7 +251,7 @@ export default async function handler(req, res) {
       // to this phone only, and only if it is signed up under this calendar
       const who = W(req.body.who), mine = who ? (await getPush(id, who)).filter((s) => s.endpoint === req.body.endpoint) : [];
       if (!mine.length) return res.status(404).json({ error: 'not signed up' });
-      const { sent, dead } = await tell(mine, { title: 'Cribbage notices are on', body: 'This is what it looks like when it\'s your turn.' });
+      const { sent, dead } = await tell(mine, req.body.kind === 'asks' ? { title: 'Question notices are on', body: 'This is what it looks like when today\'s question is answered.', tag: 'question', go: 'day' } : { title: 'Cribbage notices are on', body: 'This is what it looks like when it\'s your turn.' });
       if (dead.length) await dropPush(id, dead);
       return sent ? res.status(200).json({ ok: true }) : res.status(502).json({ error: 'not delivered' });
     }

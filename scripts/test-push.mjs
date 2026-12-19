@@ -62,4 +62,21 @@ ok((await play('a', { type: 'new', over: true })).status === 200 && !sent.length
 await leave('b'); await play('a', { type: 'new', over: true }); ok(sent.length === 1 && sent[0].to === B2.endpoint, 'a phone that is gone (410) is dropped; one with a passing error is kept');
 await call({ action: 'unpush', endpoint: B2.endpoint }, other); await leave('b'); sent.length = 0; await play('a', { type: 'new', over: true }); ok(sent.length === 1, "another calendar can't sign a phone off");
 await call({ action: 'unpush', endpoint: B2.endpoint }, code); await leave('b'); sent.length = 0; await play('a', { type: 'new', over: true }); ok(!sent.length, 'turned off, it stays quiet');
+// answers to the day's question: only phones that asked, once a day, and only once the writer has finished
+{
+  const D = '2026-12-18', Q = 'What has felt sweet to you this week?', c2 = await create(), A = phone('qa'), B = phone('qb'), T = phone('qt');
+  const ans = (who, text, day = D, q = Q) => call({ action: 'answer', day, who, q, text }, c2);
+  await call({ action: 'push', who: 'b', sub: B, turns: false, asks: true }, c2); await call({ action: 'push', who: 'b', sub: T }, c2); await call({ action: 'push', who: 'a', sub: A, turns: true, asks: true }, c2); sent.length = 0;
+  ok((await ans('a', '  ')).status === 400 && (await ans('a', 'x', D, 'no question')).status === 400 && !sent.length, 'an empty answer, or one without its question, is refused and tells nobody');
+  const two = await Promise.all([ans('a', 'Your laugh.'), ans('a', 'Your laugh.')]);
+  ok(two.every((x) => x.status === 200) && sent.length === 1 && sent[0].to === B.endpoint && sent[0].title === "Ada answered today's question" && sent[0].body === 'It opens when you share yours.' && sent[0].tag === 'question' && sent[0].opts.topic === 'question', 'shared: one notice, only to the phone that asked, even when two taps land together: ' + sent[0].title + ' / ' + sent[0].body);
+  ok(!/sweet|laugh/.test(JSON.stringify(sent[0])), 'the notice carries neither the question nor the answer');
+  await ans('a', 'Your laugh, again.'); await call({ action: 'push', who: 'b', sub: B, turns: true, asks: true }, c2); await ans('a', 'Once more.'); ok(sent.length === 1, 'changing the answer later, or changing settings, does not send another');
+  const got = (await call(null, c2)).j.answers; ok(got.length === 1 && got[0].text === 'Once more.' && got[0].q === Q && got[0].who === 'a', 'the answer is kept once, with its question');
+  sent.length = 0; await ans('b', 'Tea.'); ok(sent.length === 1 && sent[0].to === A.endpoint && /^Ben/.test(sent[0].title) && sent[0].body === "It's on the Day page, beside yours.", "the other way round it reaches Ada's phone, and says hers is there too");
+  sent.length = 0; await ans('a', 'Yes', '2026-12-19'); ok(sent.length === 1, 'the next day is told afresh');
+  await call({ action: 'push', who: 'b', sub: B, turns: false, asks: true }, c2); sent.length = 0; await call({ action: 'game', who: 'a', v: 0, move: { type: 'new' } }, c2); ok(sent.length === 1 && sent[0].to === T.endpoint, 'a phone that wants answers only gets no cribbage turns, and an older sign-up still does');
+  fate = { [A.endpoint]: 500 }; ok((await ans('b', 'tea', '2026-12-21')).status === 200, 'a failing push service does not fail the answer'); fate = {};
+  ok((await call({ action: 'answer', day: D, who: 'a', q: Q, text: 'x' }, 'z'.repeat(32))).status === 404, 'a wrong code cannot leave an answer');
+}
 server.close(); console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

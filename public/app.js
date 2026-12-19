@@ -26,7 +26,7 @@ let couple = store.get(LS_C);            // {code, who:'a'|'b', local?:true}
 let settings = null, marks = {};         // marks[day][who] = {path, dir, note, at}
 let shared = false, sel = tkey, view = null, pts = null, pollT = null;
 let openedDay = store.get(LS_OPEN) || '';
-let touches = {}, touchKinds = {}, thanks = {}, letters = [], writing = null, reading = null, lastBeat = 0, drawT0 = 0;
+let touches = {}, touchKinds = {}, thanks = {}, answers = {}, letters = [], writing = null, reading = null, lastBeat = 0, drawT0 = 0;
 const seenLines = store.get(LS_SEEN) || {};      // day -> partner mark time already replayed
 
 const me = () => (couple && couple.who) || 'a';
@@ -58,7 +58,9 @@ function absorb(state) {
   for (const t of Array.isArray(state.thanks) ? state.thanks : []) if (okKey(t.day) && (t.who === 'a' || t.who === 'b')) (nt[t.day] ??= {})[t.who] = { text: String(t.text || '').slice(0, 280), at: Number(t.at) || 0 };
   // keep an appreciation being typed from being overwritten by a poll
   if (document.activeElement === $('#thanksIn') && thanks[sel] && thanks[sel][me()]) (nt[sel] ??= {})[me()] = thanks[sel][me()];
-  thanks = nt;
+  thanks = nt; const na = {};
+  for (const x of Array.isArray(state.answers) ? state.answers : []) if (okKey(x.day) && (x.who === 'a' || x.who === 'b')) (na[x.day] ??= {})[x.who] = { q: String(x.q || '').slice(0, 200), text: String(x.text || '').slice(0, 1000), at: Number(x.at) || 0 };
+  answers = na;
   letters = Array.isArray(state.letters) ? state.letters.filter((l) => l && okKey(l.opens) && (l.who === 'a' || l.who === 'b')) : [];
   const gb = state.game && typeof state.game === 'object' ? state.game : null;
   if (gb && gb.v !== gameBriefV) {
@@ -218,22 +220,55 @@ function replay(tm) {
   return true;
 }
 
-// who has answered today's question from the charts, in words; the Day page and the Charts page both use it
-function askState(q) {
-  const T = nm(them()), noteOf = (w) => ((marks[tkey] && marks[tkey][w] && marks[tkey][w].note) || ''), iDid = noteOf(me()).includes(q), theyDid = noteOf(them()).includes(q);
-  return { iDid, go: iDid ? 'Open today\'s note' : 'Answer in today\'s note', say: theyDid ? (mine(tkey) ? `${T} has answered. It's in today's notes.` : `${T} has answered. It opens when you draw your half.`) : iDid ? `You've answered. ${T} can read it after drawing today's half.` : '' };
+// ---------- the day's shared question: its own box, its own answers, kept with the day ----------
+const LS_ASK = 'ourdays.askDraft'; let askEdit = false;
+const ASP_N = { conjunct: 'a conjunction', square: 'a square', trine: 'a trine', opposite: 'an opposition' };
+// why this question: the contact in today's sky that chose it
+function askWhy(t) {
+  const h = t.hit, tb = h ? h.tb : 'Moon', so = `In the tradition ${THE(tb)} speaks for ${TB[tb]}, so that is what we ask about.`;
+  return h ? `From today's sky: ${todayWords(t).title} (${ASP_N[h.aspect]}, ${h.exact.toFixed(1)}° from exact). ${so}` : `From today's sky: the Moon is in ${t.moon.sign}, and no planet closely touches your charts. ${so}`;
+}
+function askNow(k) {
+  const A = answers[k] || {}, m = A[me()], o = A[them()], live = k === tkey && inJourney(k);
+  let t = null; if (live && SKY) try { t = todayForUs(); } catch (e) {}
+  const q = (m && m.q) || (o && o.q) || (t && t.q) || '', T = nm(them());
+  return { q, m, o, live, why: t && t.q === q ? askWhy(t) : '', say: o && !m && live ? `${T} has answered. It opens when you share yours.` : m && !o && live ? `${T} hasn't answered yet.` : '' };
 }
 function renderAskDay() {
-  const c = $('#askDay'); let t = null; if (SKY && sel === tkey && inJourney(tkey)) try { t = todayForUs(); } catch (e) {}
-  c.hidden = !t; if (!t) return;
-  const st = askState(t.q); $('#askDayQ').textContent = t.q; $('#askDayGo').textContent = st.go; $('#askDayS').textContent = st.say; $('#askDayS').hidden = !st.say;
+  const x = askNow(sel), T = nm(them()), box = live => live && !couple.local && (!x.m || askEdit); $('#askDay').hidden = !x.q; if (!x.q) return;
+  $('#askDayK').textContent = x.live ? 'Ask each other today' : 'You asked each other'; $('#askDayQ').textContent = x.q; $('#askDayWhy').textContent = x.why; $('#askDayWhy').hidden = !x.why;
+  const open = box(x.live), ta = $('#askIn'), d = store.get(LS_ASK) || {}; $('#askBox').hidden = !open;
+  if (open && document.activeElement !== ta) {
+    // a draft stays on this phone until it is shared; an answer already written in today's note is offered here to share
+    const n = (marks[tkey] && marks[tkey][me()] && marks[tkey][me()].note) || '', i = n.indexOf(x.q);
+    ta.value = d.day === tkey && d.q === x.q ? d.text : x.m ? x.m.text : i >= 0 ? n.slice(i + x.q.length).trim().slice(0, 1000) : '';
+  }
+  $('#askShare').textContent = x.m ? 'Save my answer' : `Share with ${T}`;
+  $('#askMine').hidden = !x.m || open; $('#askMineT').textContent = x.m ? x.m.text : ''; $('#askEdit').hidden = !x.live;
+  const theirsOpen = x.o && (x.m || !x.live); $('#askTheirs').hidden = !theirsOpen; $('#askTheirsBy').textContent = `${T}'s answer`; $('#askTheirsT').textContent = theirsOpen ? x.o.text : '';
+  $('#askDayS').textContent = x.say; $('#askDayS').hidden = !x.say;
 }
-$('#askDayGo').addEventListener('click', () => answerToday($('#askDayQ').textContent));
+$('#askIn').addEventListener('input', () => { store.set(LS_ASK, { day: tkey, q: $('#askDayQ').textContent, text: $('#askIn').value.slice(0, 1000) }); });
+$('#askEdit').addEventListener('click', () => { askEdit = true; renderAskDay(); $('#askIn').focus(); });
+$('#askShare').addEventListener('click', async () => {
+  const b = $('#askShare'), k = tkey, q = $('#askDayQ').textContent, text = $('#askIn').value.trim().slice(0, 1000), first = !(answers[k] && answers[k][me()]);
+  if (!text) { $('#askIn').focus(); toast('Write your answer first.'); return; }
+  b.disabled = true;
+  try {
+    await api('POST', { action: 'answer', day: k, who: me(), q, text });
+    (answers[k] ??= {})[me()] = { q, text, at: Date.now() }; store.del(LS_ASK); askEdit = false; $('#askIn').blur(); render(); buzz(12); toast(first ? `Shared with ${nm(them())}.` : 'Saved.');
+  } catch (e) { toast('That didn\'t go through. Your words are still here; try again in a moment.'); }
+  b.disabled = false;
+});
+function goAsk() {
+  const here = face === 'day'; if (sel !== tkey) select(tkey, true); turn('day');
+  setTimeout(() => { $('#askDay').scrollIntoView({ block: 'center' }); if (!$('#askBox').hidden) $('#askIn').focus({ preventScroll: true }); }, calm.matches || here ? 60 : 620);
+}
 function renderNotes() {
   renderAskDay();
   const a = mine(sel), fut = parse(sel) > today;
   $('#notebox').hidden = fut || !a || !inJourney(sel);
-  const ta = $('#note'); if (document.activeElement !== ta) ta.value = a ? withAsk(marks[sel][me()].note || '') : '';
+  const ta = $('#note'); if (document.activeElement !== ta) ta.value = a ? (marks[sel][me()].note || '') : '';
   const t = $('#theirs'); t.textContent = '';
   if (!theirs(sel) || !marks[sel][them()].note) return;
   if (!a) { const p = document.createElement('p'); p.className = 'locked'; p.textContent = `${nm(them())} wrote a reflection. It opens when you draw your half.`; t.append(p); return; }
@@ -344,21 +379,7 @@ padEl.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === '
 
 // ---------- notes ----------
 let noteT = null;
-// A question carried over from the charts waits at the foot of today's note. It is saved only once there is an answer under it.
-let askQ = '';
-const withAsk = (v) => (askQ && sel === tkey && !v.includes(askQ) && v.length + askQ.length < 1800 ? `${v.trim() ? v.trimEnd() + '\n\n' : ''}${askQ}\n` : v);
-function saveNote() {
-  const k = sel; if (!mine(k)) return; let v = $('#note').value.slice(0, 2000);
-  if (askQ && k === tkey) { if (v.trimEnd().endsWith(askQ)) v = v.trimEnd().slice(0, -askQ.length).trimEnd(); else askQ = ''; } if (marks[k][me()].note === v) return; marks[k][me()].note = v; writeMark(k);
-}
-function answerToday(q) {
-  const had = mine(tkey), here = face === 'day'; askQ = q; $('#note').blur(); select(tkey, true); turn('day');
-  const land = () => {
-    if (!had) { $('#pad').scrollIntoView({ block: 'center' }); toast('Draw your half of the X first. The question is waiting in your note underneath.'); return; }
-    const ta = $('#note'); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollIntoView({ block: 'center' });
-  };
-  setTimeout(land, calm.matches || here ? 60 : 620);
-}
+function saveNote() { const k = sel; if (!mine(k)) return; const v = $('#note').value.slice(0, 2000); if (marks[k][me()].note === v) return; marks[k][me()].note = v; writeMark(k); }
 $('#note').addEventListener('input', () => { clearTimeout(noteT); noteT = setTimeout(saveNote, 900); });
 $('#note').addEventListener('blur', () => { clearTimeout(noteT); saveNote(); });
 
@@ -707,11 +728,11 @@ function renderCharts() {
     const t = todayForUs(), tw = todayWords(t), tc = el('div', 'todaycard');
     tc.append(el('p', 'keye', ch.a || ch.b ? 'Today, for you two' : 'Today'), el('h2', '', tw.title), el('p', '', tw.text), el('p', 'cite', tw.cite));
     const aq = el('div', 'asknow'); aq.append(el('p', 'keye', 'Ask each other'), el('p', 'qq', t.q));
-    const st = askState(t.q);
+    const an = askNow(tkey); if (an.q) { aq.querySelector('.qq').textContent = an.q; if (an.why) aq.append(el('p', 'after', an.why)); }
     if (inJourney(tkey)) {
-      aq.append(btn(st.go, () => answerToday(t.q), 'btn'));
-      if (st.say) aq.append(el('p', 'after', st.say));
-    } else aq.append(el('p', 'after', 'Ask it out loud. Notes are for your ninety-nine days.'));
+      if (!couple.local) aq.append(btn(an.m ? 'See today\'s answers' : 'Answer it', goAsk, 'btn'));
+      if (an.say) aq.append(el('p', 'after', an.say));
+    } else aq.append(el('p', 'after', 'Ask it out loud. Answers are kept for your ninety-nine days.'));
     body.append(tc, aq);
     const A0 = ch[me()], B0 = ch[them()];
     if (!A0 || !B0) {
@@ -996,7 +1017,7 @@ function openKeepsake() {
     if (d > today) break;
     const a = mine(k), b = theirs(k), ta = thanks[k] || {}, c = contentOf(k);
     const pets = petList.some((p) => p.day === k);
-    if (!a && !b && !ta.a && !ta.b && !pets) continue;
+    if (!a && !b && !ta.a && !ta.b && !answers[k] && !pets) continue;
     const day = el('section', 'kday');
     const head = el('div', 'khead'); head.innerHTML = xSvg(k, 56);
     const ht = el('div'); ht.append(el('p', 'keye', `Day ${i + 1}`), el('p', 'kdate', long(d))); head.append(ht); day.append(head);
@@ -1004,6 +1025,7 @@ function openKeepsake() {
     const addNote = (label, text) => { if (!text) return; const p = el('p', 'knote'); p.append(el('small', '', label), text); day.append(p); };
     if (a) addNote('Your reflection', marks[k][me()].note);
     if (a && b) addNote(`${nm(them())}'s reflection`, marks[k][them()].note);
+    const aw = answers[k] || {}, aq = (aw[me()] || aw[them()] || {}).q; if (aq) { day.append(el('p', 'keye', 'You asked each other'), el('p', 'knote', aq)); for (const w of [me(), them()]) if (aw[w] && (w === me() || aw[me()] || k !== tkey)) addNote(w === me() ? 'Your answer' : `${nm(w)}'s answer`, aw[w].text); }
     if (ta[me()] && ta[me()].text) addNote(`You appreciated about ${nm(them())}`, ta[me()].text);
     if (ta[them()] && ta[them()].text) addNote(`${nm(them())} appreciated about you`, ta[them()].text);
     if (pets) { const pb = el('div', 'kpets'); pb.dataset.day = k; day.append(el('p', 'keye', 'In the pet love book'), pb); }
@@ -1597,7 +1619,7 @@ $('#cbOver').addEventListener('click', () => {
 });
 { const m = !!cribStore().mute; $('#cbSound').setAttribute('aria-pressed', m ? 'false' : 'true'); $('#cbSound').textContent = m ? 'Sound off' : 'Sound on'; }
 
-// ----- turn notices: this phone asks, the server tells it when the other player has moved -----
+// ----- notices: each phone asks for cribbage turns, for answers to the day's question, or both -----
 const LS_TELL = 'ourdays.notices', TELL = { key: null, sub: null, busy: false };
 const tellCan = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const tellApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -1607,14 +1629,29 @@ async function tellKey() {
   if (TELL.key == null) { const r = await fetch('/api/couple', { headers: { 'x-couple': couple.code, 'x-part': 'push' } }); if (!r.ok) throw new Error('push ' + r.status); TELL.key = (await r.json()).key || ''; }
   return TELL.key;
 }
+// what this phone asked for; a phone signed up before there were two kinds asked for turns
+const tellKinds = () => { const v = store.get(LS_TELL); return { turns: !!v && v.turns !== false, asks: !!(v && v.asks) }; };
+const tellSig = (sub, k) => [couple.code, me(), sub.endpoint, +k.turns, +k.asks].join('|');
+const TELL_HOW = () => (!tellCan() ? (tellIOS() && !tellApp() ? 'On an iPhone, notices come through the Home Screen app. Add Our days to your Home Screen (Settings and sharing, on the Keepsake face, has the steps) and open it from there.' : 'This browser can\'t show notices. On an iPhone they need iOS 16.4 or later.') : Notification.permission === 'denied' ? 'Notices are blocked on this phone. To allow them, open your phone\'s Settings, then Notifications, then Our days.' : '');
+let askHow = false;
+function renderAskTell() {
+  const box = $('#askTell'); if (!couple || couple.local || !TELL.key) { box.hidden = true; return; }
+  const on = !!TELL.sub && tellKinds().asks && !TELL_HOW(), T = nm(them());
+  $('#askTellT').textContent = on ? `This phone gets a notice when ${T} answers.` : askHow ? TELL_HOW() : '';
+  $('#askTellOn').textContent = `Tell me when ${T} answers`; $('#askTellOn').hidden = on; $('#askTellTest').hidden = $('#askTellOff').hidden = !on;
+  for (const id of ['#askTellOn', '#askTellTest', '#askTellOff']) $(id).disabled = TELL.busy;
+  box.hidden = false;
+}
 async function renderTell() {
+  await renderTurnTell(); renderAskTell();
+}
+async function renderTurnTell() {
   const card = $('#cbTell'); if (!couple || couple.local) { card.hidden = true; return; }
   try { if (!(await tellKey())) { card.hidden = true; return; } } catch (e) { card.hidden = true; return; }
   if (tellCan() && !TELL.busy) { try { const reg = await navigator.serviceWorker.getRegistration('/'); TELL.sub = reg ? await reg.pushManager.getSubscription() : null; } catch (e) { TELL.sub = null; } }
-  const on = !!(TELL.sub && store.get(LS_TELL)), T = nm(them()), say = (t) => { $('#cbTellText').textContent = t; };
+  const on = !!TELL.sub && tellKinds().turns, T = nm(them()), say = (t) => { $('#cbTellText').textContent = t; };
   let offer = false;
-  if (!tellCan()) say(tellIOS() && !tellApp() ? 'On an iPhone, notices come through the Home Screen app. Add Our days to your Home Screen (Settings and sharing, on the Keepsake face, has the steps), open it from there, and this card will offer them.' : 'This browser can\'t show notices. On an iPhone they need iOS 16.4 or later.');
-  else if (Notification.permission === 'denied') say('Notices are blocked on this phone. To allow them, open your phone\'s Settings, then Notifications, then Our days.');
+  if (TELL_HOW()) say(TELL_HOW());
   else if (on) say(`On for this phone. You'll hear when ${T} has played and it's your move, and not while the table is open in front of you.`);
   else { say(`Get a notice on this phone when ${T} has played and it's your move. ${T} can turn theirs on too, on their own phone.`); offer = true; }
   $('#cbTellOn').hidden = !offer; $('#cbTellTest').hidden = $('#cbTellOff').hidden = !on || Notification.permission === 'denied'; $('#cbTellOn').disabled = $('#cbTellTest').disabled = $('#cbTellOff').disabled = TELL.busy; card.hidden = false;
@@ -1624,44 +1661,65 @@ async function syncTell() {
   if (!couple || couple.local || !tellCan() || !store.get(LS_TELL) || Notification.permission !== 'granted') return;
   try {
     const reg = await navigator.serviceWorker.getRegistration('/'), sub = reg && (await reg.pushManager.getSubscription()); if (!sub) return;
-    const sig = [couple.code, me(), sub.endpoint].join('|'); if (store.get(LS_TELL).sig === sig) return;
-    await api('POST', { action: 'push', who: me(), sub: sub.toJSON() }); store.set(LS_TELL, { sig });
+    const k = tellKinds(), sig = tellSig(sub, k); if (store.get(LS_TELL).sig === sig) return;
+    await api('POST', { action: 'push', who: me(), sub: sub.toJSON(), ...k }); store.set(LS_TELL, { sig, ...k });
   } catch (e) {}
 }
 async function tellBusy(f) { if (TELL.busy) return; TELL.busy = true; renderTell(); try { await f(); } finally { TELL.busy = false; renderTell(); } }
-$('#cbTellOn').addEventListener('click', () => {
+function tellOn(kind, done) {
   const asked = Notification.requestPermission(); // first, while the tap still counts
   tellBusy(async () => {
     try {
       if ((await asked) !== 'granted') return;
       await navigator.serviceWorker.register('/sw.js'); const reg = await navigator.serviceWorker.ready;
       const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: tellBytes(await tellKey()) }));
-      await api('POST', { action: 'push', who: me(), sub: sub.toJSON() });
-      TELL.sub = sub; store.set(LS_TELL, { sig: [couple.code, me(), sub.endpoint].join('|') }); toast('Notices are on for this phone.');
+      const k = { ...tellKinds(), [kind]: true };
+      await api('POST', { action: 'push', who: me(), sub: sub.toJSON(), ...k });
+      TELL.sub = sub; store.set(LS_TELL, { sig: tellSig(sub, k), ...k }); toast(done);
     } catch (e) { toast('Couldn\'t turn notices on. Check the connection and try again.'); }
   });
+}
+// turning one kind off leaves the other alone; with neither left, the phone signs off altogether
+const tellStop = (kind, done) => tellBusy(async () => {
+  const k = { ...tellKinds(), [kind]: false };
+  if (!k.turns && !k.asks) { await tellOff(); toast(done); return; }
+  try { await api('POST', { action: 'push', who: me(), sub: TELL.sub.toJSON(), ...k }); store.set(LS_TELL, { sig: tellSig(TELL.sub, k), ...k }); toast(done); }
+  catch (e) { toast('Couldn\'t turn that off. Check the connection and try again.'); }
 });
-$('#cbTellTest').addEventListener('click', () => tellBusy(async () => {
-  try { await api('POST', { action: 'pushtest', who: me(), endpoint: TELL.sub.endpoint }); toast('Sent. It should arrive in a few seconds.'); }
+const tellTest = (kind) => tellBusy(async () => {
+  try { await api('POST', { action: 'pushtest', who: me(), endpoint: TELL.sub.endpoint, kind }); toast('Sent. It should arrive in a few seconds.'); }
   catch (e) { toast(e.status === 404 ? 'This phone has dropped off the list. Turn notices off and on again.' : 'The test couldn\'t be sent. Try again in a moment.'); }
-}));
+});
+$('#cbTellOn').addEventListener('click', () => tellOn('turns', 'Turn notices are on for this phone.'));
+$('#cbTellTest').addEventListener('click', () => tellTest('turns'));
+$('#cbTellOff').addEventListener('click', () => tellStop('turns', 'Turn notices are off for this phone.'));
+$('#askTellOn').addEventListener('click', () => { if (TELL_HOW()) { askHow = true; renderAskTell(); return; } tellOn('asks', `You'll get a notice when ${nm(them())} answers.`); });
+$('#askTellTest').addEventListener('click', () => tellTest('asks'));
+$('#askTellOff').addEventListener('click', () => tellStop('asks', 'Question notices are off for this phone.'));
 async function tellOff() {
   let sub = TELL.sub; if (!sub && tellCan()) { try { const reg = await navigator.serviceWorker.getRegistration('/'); sub = reg && (await reg.pushManager.getSubscription()); } catch (e) {} }
   store.del(LS_TELL); TELL.sub = null;
   if (sub) { try { await api('POST', { action: 'unpush', endpoint: sub.endpoint }); } catch (e) {} try { await sub.unsubscribe(); } catch (e) {} }
 }
-$('#cbTellOff').addEventListener('click', () => tellBusy(async () => { await tellOff(); toast('Notices are off for this phone.'); }));
 // leaving the table: say so, so the next move is worth a notice
 function leaveTable() {
   if (!couple || couple.local || !PLAY.g) return;
   fetch('/api/couple', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', 'x-couple': couple.code }, body: JSON.stringify({ action: 'leave', who: me() }) }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && typeof face !== 'undefined' && face === 'play') leaveTable(); });
-// the table is open: the notice and the badge have done their job
-async function clearTell() {
-  try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); const reg = tellCan() && (await navigator.serviceWorker.getRegistration('/')); if (reg) for (const n of await reg.getNotifications({ tag: 'cribbage' })) n.close(); } catch (e) {}
+// the page a notice points to is open: that notice has done its job, and the badge goes with the last one
+async function clearTell(tag = 'cribbage') {
+  try {
+    const reg = tellCan() && (await navigator.serviceWorker.getRegistration('/')); if (!reg) return;
+    const all = await reg.getNotifications(); for (const n of all) if (n.tag === tag) n.close();
+    if (navigator.clearAppBadge && all.every((n) => n.tag === tag)) navigator.clearAppBadge().catch(() => {});
+  } catch (e) {}
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.go === 'play' && settings && face !== 'play') turn('play'); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
+  const to = e.data && e.data.go; if (!settings || !['play', 'day'].includes(to)) return;
+  if (to === 'day' && sel !== tkey) select(tkey, true);
+  if (face !== to) turn(to);
+});
 
 // ---------- the sketchbook: doodle together, and the pet love book ----------
 // One page both phones draw on, in page units (1000 wide, 1333 tall). Each line is sent when the
@@ -2311,7 +2369,7 @@ function turn(to) {
 function afterTurn(to) {
   B_focus(to);
   if (to === 'calendar') setTimeout(renderPrint, 40);
-  if (to === 'day' && sel === tkey) renderPad();
+  if (to === 'day') { if (sel === tkey) renderPad(); clearTell('question'); renderTell(); }
   if (to === 'play') openPlay();
   if (to === 'sketch') openSketch();
 }
@@ -2319,7 +2377,7 @@ function B_focus(to) { try { $('#face-' + to).focus({ preventScroll: true }); } 
 function renderDots() {
   const dot = (f, on) => { for (const el of document.querySelectorAll(`[data-go="${f}"] .dot`)) el.hidden = !on; };
   const veiled = openedDay !== tkey && inJourney(tkey) && !mine(tkey);
-  dot('day', face !== 'day' && (veiled || (theirs(tkey) && !mine(tkey))));
+  dot('day', face !== 'day' && (veiled || (theirs(tkey) && !mine(tkey)) || !!(answers[tkey] && answers[tkey][them()] && !answers[tkey][me()])));
   const seenL = store.get(LS_LET) || [], newLetter = letters.some((l) => l.who === them() && l.open && !seenL.includes(l.who + '|' + l.opens));
   dot('together', face !== 'together' && (newLetter || ($('#breath') && $('#breath').classList.contains('invite'))));
   let skyNote = false; try { const q = moonQuarters()[tkey]; skyNote = q === 'full' || q === 'new'; } catch (e) {}
@@ -2479,13 +2537,13 @@ async function start() {
   show('app'); document.body.classList.add('hasbar'); $('#facebar').hidden = false; $('#cubeBtn').hidden = false; showSync(); render(); markFace();
   if (!couple.local) {
     if (theirs(tkey) && !mine(tkey)) setTimeout(() => toast(`${nm(them())} drew their half today. Yours makes the X.`), 500);
-    syncTell(); clearInterval(pollT);
+    syncTell(); renderTell(); if (face === 'day') clearTell('question'); clearInterval(pollT);
     pollT = setInterval(async () => { if (document.hidden || pts || holding) return; try { await refresh(); } catch (e) {} }, 12000);
   }
 }
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !couple || !settings) return;
-  if (face === 'play') { clearTell(); renderTell(); }
+  if (face === 'play' || face === 'day') { clearTell(face === 'day' ? 'question' : 'cribbage'); renderTell(); }
   const old = tkey; setToday(); if (old !== tkey && sel === old) select(tkey);
   if (!couple.local) { try { await refresh(old !== tkey); } catch (e) {} }
 });

@@ -44,6 +44,9 @@ ok((await call('POST', { action: 'touch', who: 'a', kind: 'breathe' }, code)).st
 r = await call('GET', null, code); s = await r.json(); ok(s.touchKinds.a === 'breathe' && s.touchKinds.b === 'beat', 'heartbeat kinds come back');
 ok((await call('POST', { action: 'thanks', day: '2026-12-16', who: 'b', text: 'the way you laughed' }, code)).status === 200, 'appreciation saves');
 r = await call('GET', null, code); s = await r.json(); ok(s.thanks.length === 1 && s.thanks[0].text === 'the way you laughed' && s.thanks[0].who === 'b', 'appreciation comes back');
+ok((await call('POST', { action: 'answer', day: '2026-12-16', who: 'a', q: 'What has felt sweet to you?', text: 'y'.repeat(1400) }, code)).status === 200, 'an answer to the shared question saves');
+r = await call('GET', null, code); s = await r.json(); ok(s.answers.length === 1 && s.answers[0].text.length === 1000 && s.answers[0].day === '2026-12-16', 'and comes back, capped at 1,000 characters');
+ok((await call('POST', { action: 'answer', day: 'x', who: 'a', q: 'What has felt sweet to you?', text: 'y' }, code)).status === 400, 'an answer needs a real day');
 ok((await call('POST', { action: 'thanks', day: '2026-12-16', who: 'b', text: 'x'.repeat(400) }, code)).status === 200, 'long appreciation is trimmed, not refused');
 r = await call('GET', null, code); s = await r.json(); ok(s.thanks[0].text.length === 280, 'appreciation capped at 280 characters');
 await call('POST', { action: 'thanks', day: '2026-12-16', who: 'b', text: '' }, code);

@@ -28,6 +28,7 @@ try {
   await ev(`document.querySelector('#cbTellOn').click()`);
   ok(await until(`!document.querySelector('#cbTellOff').hidden`), 'one tap turns them on: ' + (await ev(`document.querySelector('#cbTellText').textContent`)));
   ok(await ev(`window.__sub.userVisibleOnly===true && window.__sub.applicationServerKey.length===65`), 'it subscribes with the server key, visible notices only');
+  await wait(900); // let the cube finish turning before measuring
   ok((await ev(`[...document.querySelectorAll('#cbTell button')].filter(b=>b.offsetParent&&b.getBoundingClientRect().height<44).length`)) === 0, 'its buttons are at least 44 px tall');
   await ev(`document.querySelector('#cbTellTest').click()`); await wait(500); ok(sent.length === 1 && /notices are on/.test(sent[0].title), 'Send a test reaches the server');
   const reg = evs.filter((e) => e.method === 'ServiceWorker.workerRegistrationUpdated').flatMap((e) => e.params.registrations).pop();
@@ -42,6 +43,26 @@ try {
   await go(origin + '/'); await until(`!document.querySelector('#app').hidden`); await ev(`document.querySelector('#facebar [data-go="play"]').click()`); ok(await until(`!document.querySelector('#cbTellOff').hidden`), 'after a reload it is still on');
   await ev(`document.querySelector('#cbTellOff').click()`); ok(await until(`!document.querySelector('#cbTellOn').hidden && !document.querySelector('#cbTellOn').disabled && !localStorage.getItem('stubsub')`), 'Turn off unsubscribes and offers it again');
   ok((await (await fetch(origin + '/api/couple', { method: 'POST', headers: { 'content-type': 'application/json', 'x-couple': made.code }, body: JSON.stringify({ action: 'pushtest', who: 'a', endpoint: 'https://web.push.apple.com/ada' }) })).status) === 404, 'and the server has forgotten the phone');
+  // the day's question has its own switch
+  await wait(900);
+  await ev(`document.querySelector('#facebar [data-go="day"]').click()`); await wait(900); sent.length = 0;
+  ok(await until(`!document.querySelector('#askTellOn').hidden && /Tell me when Ben answers/.test(document.querySelector('#askTellOn').textContent)`), 'the Day page offers a notice when Ben answers'); ok(await ev(`!document.querySelector('#face-day').hidden`), '(and the Day page is the one showing)');
+  await ev(`document.querySelector('#askTellOn').click()`); ok(await until(`!document.querySelector('#askTellOff').hidden`), 'one tap turns it on');
+  if (process.env.SHOT2) { await ev(`document.querySelector('#askDay').scrollIntoView({block:'center'})`); await wait(300); fs.writeFileSync(process.env.SHOT2, Buffer.from((await cdp('Page.captureScreenshot', {}, S)).data, 'base64')); }
+  await ev(`document.querySelector('#askTellTest').click()`); await wait(500); ok(sent.length === 1 && sent[0].tag === 'question', 'its test is the question kind');
+  const api = (b) => fetch(origin + '/api/couple', { method: 'POST', headers: { 'content-type': 'application/json', 'x-couple': made.code }, body: JSON.stringify(b) });
+  const q = await ev(`document.querySelector('#askDayQ').textContent`), day = await ev(`(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})()`);
+  sent.length = 0; await api({ action: 'answer', day, who: 'b', q, text: 'Yes.' }); ok(sent.length === 1 && /^Ben answered/.test(sent[0].title), "Ben's answer reaches Ada's phone");
+  await ev(`document.querySelector('#facebar [data-go="play"]').click()`); await wait(900); ok(await until(`!document.querySelector('#cbTellOn').hidden`), 'turn notices stay off: the two are separate');
+  await cdp('ServiceWorker.deliverPushMessage', { origin, registrationId: evs.filter((e) => e.method === 'ServiceWorker.workerRegistrationUpdated').flatMap((e) => e.params.registrations).filter((x) => !x.isDeleted).pop().registrationId, data: JSON.stringify(sent[0]) }, S); await wait(700);
+  got = await ev(notes); ok(got.length === 1 && /^Ben answered today's question .* question$/.test(got[0]), 'it shows as its own notice: ' + got.join());
+  await ev(`navigator.serviceWorker.dispatchEvent(new MessageEvent('message',{data:{go:'day'}}))`); ok(await until(`!document.querySelector('#face-day').hidden`), 'tapping it opens the Day page');
+  ok(await until(`navigator.serviceWorker.ready.then(r=>r.getNotifications()).then(a=>a.length===0)`), 'which clears it');
+  // Ada answers: told when she shares, not while she types
+  await api({ action: 'push', who: 'b', sub: { endpoint: 'https://web.push.apple.com/ben', keys: { p256dh, auth: 'AAAAAAAAAAAAAAAAAAAAAA' } }, turns: false, asks: true }); sent.length = 0;
+  await ev(`{const n=document.querySelector('#askIn');n.focus();n.value='Tea with you';n.dispatchEvent(new Event('input',{bubbles:true}));n.blur()}`); await wait(1500); const mid = sent.length;
+  await ev(`document.querySelector('#askShare').click()`); await wait(700); ok(mid === 0 && sent.length === 1 && /^Ada answered/.test(sent[0].title), 'Ada is still writing: nothing. She shares it: Ben is told once');
+  await ev(`document.querySelector('#askTellOff').click()`); ok(await until(`!document.querySelector('#askTellOn').hidden && !localStorage.getItem('stubsub')`), 'Turn off, with no other kind on, signs the phone off');
   // an iPhone in plain Safari has no PushManager: say how to get there
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `delete window.PushManager;Object.defineProperty(navigator,'userAgent',{value:'iPhone'})` }, S);
   await go(origin + '/?2'); await until(`!document.querySelector('#app').hidden`); await ev(`document.querySelector('#facebar [data-go="play"]').click()`);
