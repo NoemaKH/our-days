@@ -420,13 +420,16 @@ function moonSvg(illum, waxing) {
 }
 function renderSky() {
   const card = $('#skyCard');
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; return e; };
   if (!SKY || !inJourney(sel)) { card.hidden = true; return; }
   let r; try {
     const ch = charts(), pos = (w) => (w === me() ? 'your' : `${nm(w)}'s`);
-    const natal = (settings.dates || []).filter((d) => d.kind === 'birthday' && (d.who === 'a' || d.who === 'b') && !ch[d.who]).map((d) => ({ who: d.who, md: d.md, pos: pos(d.who) }));
-    const targets = ['a', 'b'].filter((w) => ch[w]).map((w) => { const pf = SKY.profection(ch[w], parse(sel)); return { label: pos(w), chart: ch[w], lord: pf && pf.lord }; });
-    if (ch.comp) targets.push({ label: 'your composite', chart: ch.comp, composite: true });
-    r = SKY.day(parse(sel), natal, SKY.personal(parse(sel), targets));
+    const any = ch.a || ch.b, natal = any ? [] : (settings.dates || []).filter((d) => d.kind === 'birthday' && (d.who === 'a' || d.who === 'b')).map((d) => ({ who: d.who, md: d.md, pos: pos(d.who) }));
+    r = SKY.day(parse(sel), natal);
+    // the same transit as the daily note, in the same words; everything under it is the sky everyone shares
+    const t = any && todayForUs(sel), w = t && t.hit && todayWords(t, sel), box = $('#skyNote'); box.hidden = !w; box.textContent = '';
+    if (w) box.append(el('p', 'keye', sel === tkey ? 'Today, for you two' : 'That day, for you two'), el('h2', '', w.title), el('p', 'cite', w.when), el('p', '', w.text), el('p', 'twhy', w.why));
+    $('#skyAlso').hidden = !w;
   } catch (e) { card.hidden = true; return; }
   card.hidden = false;
   $('#skyWhen').textContent = sel === tkey ? 'The sky tonight' : `The sky on ${parse(sel).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`;
@@ -443,7 +446,7 @@ function renderSky() {
   for (const x of r.transits) {
     const d = document.createElement('div'); d.className = 'tr';
     const b = document.createElement('b'); b.textContent = x.title; const p = document.createElement('p'); p.textContent = x.text; d.append(b, p);
-    if (x.invite) { const i = document.createElement('p'); i.className = 'inv'; i.textContent = x.invite; d.append(i); }
+    if (x.invite && $('#skyNote').hidden) { const i = document.createElement('p'); i.className = 'inv'; i.textContent = x.invite; d.append(i); }
     t.append(d);
   }
 }
@@ -668,23 +671,23 @@ function sourcesBlock() {
 }
 // Today's transit for the two of you. SKY.plan lays out the whole 99 days from the shared birth details and dates, on one
 // clock, so both phones show the same transit and the same question anywhere; a point's questions are asked in turn.
-let todayMemo = { k: '' };
-function todayForUs() {
-  const ch = charts(), n = dayNo(tkey), k = `${tkey}|${settings.start}|${chartKey}`; if (todayMemo.k === k) return todayMemo.v;
-  const people = ['a', 'b'].filter((w) => ch[w]).map((w) => ({ who: w, chart: ch[w] })), inside = n >= 1 && n <= 99;
-  const list = people.length ? (inside ? SKY.plan(settings.start, 99, people, ch.comp).slice(0, n) : SKY.plan(tkey, 14, people, ch.comp).slice(0, 1)) : [], hit = list[list.length - 1] || null, np = hit ? hit.np : 'Moon', pool = askPool(np);
+let planMemo = { k: '' };
+function todayForUs(on = tkey) {
+  const ch = charts(), n = dayNo(on), people = ['a', 'b'].filter((w) => ch[w]).map((w) => ({ who: w, chart: ch[w] })), inside = n >= 1 && n <= 99, k = `${inside ? 'all' : on}|${settings.start}|${chartKey}`;
+  if (planMemo.k !== k) planMemo = { k, all: !people.length ? [] : inside ? SKY.plan(settings.start, 99, people, ch.comp) : SKY.plan(on, 14, people, ch.comp).slice(0, 1) };
+  const list = inside ? planMemo.all.slice(0, n) : planMemo.all, hit = list[list.length - 1] || null, np = hit ? hit.np : 'Moon', pool = askPool(np);
   const turn = hit ? list.filter((x) => x && x.np === np).length - 1 : Math.abs(n);
-  const v = { hit, np, moon: SKY.moonSign(today), q: pool[turn % pool.length], charts: people.length };
-  todayMemo = { k, v }; return v;
+  return { hit, np, moon: SKY.moonSign(parse(on)), q: pool[turn % pool.length], charts: people.length };
 }
 const LIST = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
-function todayWords(t) {
+// the words for one day's transit; looking at another day, they say "that day" in place of "today"
+function todayWords(t, on = tkey) {
   const h = t.hit, T = nm(them());
   if (!h) return { title: `The Moon is in ${t.moon.sign}`, when: '', text: `The tradition reads this as ${t.moon.text}.`, why: t.charts ? 'No strong transit to your chart today, so this is the Moon\'s own sign.' : 'With your birth details added, this becomes a transit to your own charts.' };
   const P = (w) => (w === me() ? 'your' : `${nm(w)}'s`), N = (k) => (k === 'Ascendant' ? 'rising degree' : k);
   if (h.still) {
     const o = h.who === 'a' ? 'b' : 'a', mineA = h.who === me(), [x, y] = mineA ? [h.np, h.other] : [h.other, h.np];
-    return { title: `Your ${N(x)} ${MEETS[h.aspect]} ${T}'s ${N(y)}`, when: 'A lasting link between your charts', text: `Your ${NOUN[x]} and ${T}'s ${NOUN[y]}, ${SKY.VERB[h.aspect]}.`, why: 'No strong transit today, so we turn to one of the closest contacts between your two birth charts.' };
+    return { title: `Your ${N(x)} ${MEETS[h.aspect]} ${T}'s ${N(y)}`, when: 'A lasting link between your charts', text: `Your ${NOUN[x]} and ${T}'s ${NOUN[y]}, ${SKY.VERB[h.aspect]}.`, why: `No strong transit ${on === tkey ? 'today' : 'that day'}, so we turn to one of the closest contacts between your two birth charts.` };
   }
   const us = h.who === 'us', mineP = h.who === me(), whose = us ? 'your composite' : `${P(h.who)} natal`, chart = us ? 'your composite chart' : `${P(h.who)} chart`, rising = h.np === 'Ascendant', outer = ['Uranus', 'Neptune', 'Pluto'].includes(h.tb);
   let named = 0; const its = (a, b) => (named ? a : b), isA = h.why.map((r) => { const t = { lord: `${P(h.who)} Time Lord (the planet ruling ${mineP ? 'your' : 'their'} year)`, light: `one of the two lights of ${chart}`, ruler: its('its ruler', `the ruler of ${chart}`), strong: its('its strongest planet by sign', `the strongest planet in ${chart} by sign`), strongtie: its('one of its strongest planets by sign', `one of the strongest planets in ${chart} by sign`), love: its('its planet of love', `the planet of love in ${chart}`) }[r]; if (r !== 'lord') named = 1; return t; });
@@ -696,9 +699,9 @@ function todayWords(t) {
   if (h.tb === 'Moon') why.push('It is a passing touch that lasts a few hours, on a day with no new slower transit.');
   if (outer) why.push(`This one is a modern reading: the older tradition did not know ${h.tb}.`);
   // when, in this phone's own time; no hour where the birth time can't support one
-  const pk = new Date(h.peak), gap = dnum(parse(key(pk))) - dnum(parse(tkey)), hr = pk.getHours(), sharp = h.timed && !rising;
-  const dayIs = gap === 0 ? 'today' : gap === 1 ? 'tomorrow' : gap === -1 ? 'yesterday' : `on ${pk.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`;
-  let when = h.lunation ? `${h.orb < 0.1 ? 'Right on it' : `Within ${h.orb.toFixed(1)}°`}, ${dayIs}` : h.peakExact ? (!sharp ? `Exact around ${gap === 0 ? 'today' : dayIs.replace(/^on /, '')}` : gap === 0 ? `Exact ${hr < 5 ? 'overnight' : hr < 12 ? 'this morning' : hr < 17 ? 'this afternoon' : 'this evening'}` : `Exact ${dayIs}`) : h.edge || gap === 0 ? `${h.orb < 0.1 ? 'Almost exact' : `${h.orb.toFixed(1)}° from exact`}${gap === 0 && !h.edge ? ', its closest' : ''}` : `${h.orb.toFixed(1)}° from exact, closest around ${dayIs.replace(/^on /, '')}`;
+  const pk = new Date(h.peak), gap = dnum(parse(key(pk))) - dnum(parse(on)), now = on === tkey, today_ = now ? 'today' : 'that day', part = now ? 'this' : 'that', hr = pk.getHours(), sharp = h.timed && !rising;
+  const dayIs = gap === 0 ? today_ : gap === 1 ? (now ? 'tomorrow' : 'the next day') : gap === -1 ? (now ? 'yesterday' : 'the day before') : `on ${pk.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`;
+  let when = h.lunation ? `${h.orb < 0.1 ? 'Right on it' : `Within ${h.orb.toFixed(1)}°`}, ${dayIs}` : h.peakExact ? (!sharp ? `Exact around ${dayIs.replace(/^on /, '')}` : gap === 0 ? `Exact ${hr < 5 ? 'overnight' : hr < 12 ? `${part} morning` : hr < 17 ? `${part} afternoon` : `${part} evening`}` : `Exact ${dayIs}`) : h.edge || gap === 0 ? `${h.orb < 0.1 ? 'Almost exact' : `${h.orb.toFixed(1)}° from exact`}${gap === 0 && !h.edge ? ', its closest' : ''}` : `${h.orb.toFixed(1)}° from exact, closest around ${dayIs.replace(/^on /, '')}`;
   if (h.pass) when += `, pass ${h.pass[0]} of ${h.pass[1]}`; if (h.retro) when += `, while ${h.tb} is retrograde`;
   const RET = { Sun: 'solar return', Moon: 'Moon return, which comes every month' }, pw = P(h.who);
   const title = h.lunation ? `${h.eclipse ? `${h.tb === 'New Moon' ? 'A solar' : 'A lunar'} eclipse` : `The ${h.tb}`} falls ${h.aspect === 'conjunct' ? 'on' : 'opposite'} ${whose} ${N(h.np)}` : h.ret ? `${CAP(pw)} ${RET[h.tb] || `${h.tb} return`}` : `${CAP(THE(h.tb))} ${MEETS[h.aspect]} ${whose} ${N(h.np)}`;

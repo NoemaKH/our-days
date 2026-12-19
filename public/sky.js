@@ -46,7 +46,7 @@
   }
 
   // natal: [{who:'a'|'b', pos:"Ben's" | 'your', md:'MM-DD'}]
-  function day(d, natal, extra) {
+  function day(d, natal) {
     const noon = at(d, 12), eve = at(d, 21), mid0 = at(d, 0), mid1 = at(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1), 0);
     const angle = A.MoonPhase(eve), illum = A.Illumination('Moon', eve).phase_fraction;
     const mSign = signOf(lon('Moon', eve));
@@ -103,7 +103,7 @@
     }
     const rank = { natal: 0, station: 1, ingress: 2, aspect: 3, moon: 4, retro: 5 };
     const moonLine = tr.find((x) => x.kind === 'moon');
-    const rest = tr.filter((x) => x.kind !== 'moon').concat(extra || []).sort((x, y) => rank[x.kind] - rank[y.kind] || (x.orb || 0) - (y.orb || 0));
+    const rest = tr.filter((x) => x.kind !== 'moon').sort((x, y) => rank[x.kind] - rank[y.kind] || (x.orb || 0) - (y.orb || 0));
     return { moon, visible, transits: [moonLine, ...rest.slice(0, 4)], eclipse: eclipseOn(d) };
   }
 
@@ -279,29 +279,6 @@
     if (c.timeKnown) { pts.Ascendant = mid(a.pts.Ascendant, b.pts.Ascendant); pts.Midheaven = mid(a.pts.Midheaven, b.pts.Midheaven); c.ascSign = signOf(pts.Ascendant); }
     return c;
   }
-  // daily transits to full charts and to the composite; lords of the year rank first
-  // targets: [{label:"your" | "Ben's" | 'your composite', chart, lord}]
-  function personal(d, targets) {
-    const noon = at(d, 12), out = [];
-    const T = {}; for (const b of PLANETS) T[b] = lon(b, noon);
-    for (const g of targets) {
-      if (!g.chart) continue;
-      const pts = ['Sun', 'Venus', 'Mars'].concat(g.chart.timeKnown ? ['Moon', 'Ascendant'] : []);
-      for (const tb of ['Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Moon']) for (const np of pts) {
-        if (tb === 'Sun' && np === 'Sun' && !g.composite) continue; // the birthday itself
-        const s = sep(T[tb], g.chart.pts[np]);
-        for (const asp of ASPECTS) {
-          if (tb === 'Moon' && asp.deg !== 0) continue;
-          if (asp.deg === 60) continue;
-          const lim = tb === 'Moon' ? 4 : ['Jupiter', 'Saturn'].includes(tb) ? 0.6 : 1, orb = Math.abs(s - asp.deg);
-          if (orb > lim) continue;
-          const isLord = g.lord === tb;
-          out.push({ kind: 'natal', tb, np, g, aspect: asp.name, deg: asp.deg, verb: asp.verb, exact: orb, title: `${tb} ${asp.name} ${g.label} ${np}`, text: `The tradition reads this as ${MEANS[tb]} ${asp.verb} with ${MEANS2[np]}${g.composite ? ' in the chart you make together' : ''}.${isLord ? ` ${tb} rules ${g.label === 'your' ? 'your' : g.label} year.` : ''}`, invite: asp.invite, orb: orb - (isLord ? 2 : 0) - (g.composite ? 0.5 : 0) });
-        }
-      }
-    }
-    return out.sort((x, y) => x.orb - y.orb);
-  }
   // The day's transit for the two of you, for n days from a start date ('YYYY-MM-DD'). It must touch a point that matters:
   //   in a birth chart: the Sun or Moon, the rising degree, the lord of the year (annual profection), the chart's
   //   ruler, or its strongest planet by sign; in the composite: its Sun, Moon, rising degree, ruler or Venus.
@@ -424,9 +401,9 @@
     });
     return out;
   }
-  // with no charts yet: the sign the Moon is in
-  function moonSign(d) { const si = signOf(lon('Moon', at(d, 12))); return { sign: SIGNS[si], elem: ELEM[si % 4], text: ELEM_MOON[ELEM[si % 4]] }; }
+  // with no charts yet: the sign the Moon is in that evening, as on the Sky face
+  function moonSign(d) { const si = signOf(lon('Moon', at(d, 21))); return { sign: SIGNS[si], elem: ELEM[si % 4], text: ELEM_MOON[ELEM[si % 4]] }; }
   const VERB = Object.fromEntries(ASPECTS.map((x) => [x.name, x.verb]));
-  const api = { VERB, plan, moonSign, ELEM, signOf, TRIP, fortitude, patterns, day, quarters, phaseName, SIGNS, GLYPH, chart, profection, synastry, composite, analyze, luminaries, overlay, dignity, houseOf, personal, place, toUTC, angles, RULER, HOUSE, ORD, MEANS: MEANS2 };
+  const api = { VERB, plan, moonSign, ELEM, signOf, TRIP, fortitude, patterns, day, quarters, phaseName, SIGNS, GLYPH, chart, profection, synastry, composite, analyze, luminaries, overlay, dignity, houseOf, place, toUTC, angles, RULER, HOUSE, ORD, MEANS: MEANS2 };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.OurSky = api;
 })(typeof window !== 'undefined' ? window : globalThis);
