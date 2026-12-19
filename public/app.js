@@ -222,21 +222,16 @@ function replay(tm) {
 
 // ---------- the day's shared question: its own box, its own answers, kept with the day ----------
 const LS_ASK = 'ourdays.askDraft'; let askEdit = false;
-const ASP_N = { conjunct: 'a conjunction', square: 'a square', trine: 'a trine', opposite: 'an opposition' };
-// why this question: the contact in today's sky that chose it
-function askWhy(t) {
-  const h = t.hit, tb = h ? h.tb : 'Moon', so = `In the tradition ${THE(tb)} speaks for ${TB[tb]}, so that is what we ask about.`;
-  return h ? `From today's sky: ${todayWords(t).title} (${ASP_N[h.aspect]}, ${h.exact.toFixed(1)}° from exact). ${so}` : `From today's sky: the Moon is in ${t.moon.sign}, and no planet closely touches your charts. ${so}`;
-}
 function askNow(k) {
   const A = answers[k] || {}, m = A[me()], o = A[them()], live = k === tkey && inJourney(k);
   let t = null; if (live && SKY) try { t = todayForUs(); } catch (e) {}
   const q = (m && m.q) || (o && o.q) || (t && t.q) || '', T = nm(them());
-  return { q, m, o, live, why: t && t.q === q ? askWhy(t) : '', say: o && !m && live ? `${T} has answered. It opens when you share yours.` : m && !o && live ? `${T} hasn't answered yet.` : '' };
+  return { q, m, o, live, why: t && t.q === q ? todayWords(t) : null, say: o && !m && live ? `${T} has answered. It opens when you share yours.` : m && !o && live ? `${T} hasn't answered yet.` : '' };
 }
 function renderAskDay() {
   const x = askNow(sel), T = nm(them()), box = live => live && !couple.local && (!x.m || askEdit); $('#askDay').hidden = !x.q; if (!x.q) return;
-  $('#askDayK').textContent = x.live ? 'Ask each other today' : 'You asked each other'; $('#askDayQ').textContent = x.q; $('#askDayWhy').textContent = x.why; $('#askDayWhy').hidden = !x.why;
+  $('#askDayK').textContent = x.live ? 'Ask each other today' : 'You asked each other'; $('#askDayQ').textContent = x.q; const w = $('#askDayWhy'); w.hidden = !x.why; w.textContent = '';
+  if (x.why) for (const [h, t] of [['Today\'s sky', [x.why.title, x.why.when && x.why.when[0].toLowerCase() + x.why.when.slice(1)].filter(Boolean).join(', ') + '.'], ['How it\'s read', x.why.text.replace(/^The tradition reads (it|this) as /, (m) => '').replace(/^./, (c) => c.toUpperCase())], ['Why it counts', x.why.why]]) { const p = document.createElement('p'), b = document.createElement('b'); b.textContent = h + ': '; p.append(b, t); w.append(p); }
   const open = box(x.live), ta = $('#askIn'), d = store.get(LS_ASK) || {}; $('#askBox').hidden = !open;
   if (open && document.activeElement !== ta) {
     // a draft stays on this phone until it is shared; an answer already written in today's note is offered here to share
@@ -525,11 +520,26 @@ const ASK = {
   Jupiter: { fire: 'Where would you like more room to grow?', earth: 'What do we already have plenty of?', air: 'What would you love to learn next?', water: 'Where have you felt lucky lately?' },
   Saturn: { fire: 'What promise to yourself are you keeping?', earth: 'What are you building that takes patience?', air: 'Which of our habits is worth protecting?', water: 'What feels heavy that I could help carry?' }
 };
-const ELEMS = ['fire', 'earth', 'air', 'water'];
+// the day's question: eight for each point a transit can touch, the four above and these
+const ASK_MORE = {
+  Sun: ['What part of you would you like seen more?', 'What made you feel alive this week?', 'What do you want to be known for?', 'What would you do tomorrow if nobody needed anything from you?'],
+  Moon: ['What has been sitting under the surface this week?', 'What did you need this week and not ask for?', 'What feels like home to you right now?', 'When you\'re low, what helps most: words, touch or quiet?'],
+  Mercury: ['What conversation are you looking forward to?', 'What would you like me to ask you about more often?', 'What did you learn this week?', 'What did I misunderstand lately?'],
+  Venus: ['What do I do that makes you feel loved, maybe without knowing it?', 'When did you last feel close to me?', 'What is beautiful to you right now?', 'What would a perfect slow evening together look like?'],
+  Mars: ['What made you cross lately, and what was under it?', 'What are you ready to begin?', 'What deserves a firm no right now?', 'Where could we be bolder together?'],
+  Jupiter: ['What are you hoping for that you haven\'t said?', 'Who has been generous to you lately?', 'What do you believe now that you didn\'t ten years ago?', 'Where should we go next, near or far?'],
+  Saturn: ['What are you ready to put down?', 'What have you stuck with that you\'re glad of?', 'What boundary has been good for you?', 'What do you want us to still be doing in ten years?'],
+  Ascendant: ['What did you first notice about me?', 'Where do you feel most yourself around other people?', 'When do you put on a brave face?', 'What first impression of me turned out wrong?', 'Where would you like to be braver out in the world?', 'What has someone noticed about you lately?', 'What do strangers get wrong about you?', 'How would you like to walk into this next season?']
+};
+const askPool = (np) => [...Object.values(ASK[np] || {}), ...ASK_MORE[np]];
 const ASK_US = { fire: 'What do we start well together?', earth: 'What have we built that we are proud of?', air: 'What do we never run out of things to say about?', water: 'When do we feel closest without saying anything?' };
 // plain words for today's card
 const TB = { Sun: 'vitality', Moon: 'feeling', Mercury: 'words', Venus: 'love', Mars: 'desire', Jupiter: 'generosity', Saturn: 'commitment' };
-const MEETS = { conjunct: 'meets', square: 'presses on', trine: 'flows with', opposite: 'faces' };
+const MEETS = { conjunct: 'meets', square: 'squares', trine: 'trines', opposite: 'opposes' };
+// what a moving planet does to the thing it touches, and how the angle colours it, after the natures in Lilly, Book I
+const DOES = { Sun: 'puts a light on', Moon: 'stirs up', Mercury: 'gets you talking about', Venus: 'brings warmth to', Mars: 'puts some heat under', Jupiter: 'opens up', Saturn: 'asks for patience with' };
+const TONE = { conjunct: 'directly', square: 'with some friction to work through', trine: 'without much effort', opposite: 'and asks for balance between two sides' };
+const ABOUT = { Sun: ['who you are', 'who # is', 'who you two are together'], Moon: ['what you feel and need', 'what # feels and needs', 'what the two of you feel and need'], Mercury: ['how you think and speak', 'how # thinks and speaks', 'how the two of you talk'], Venus: ['how you love', 'how # loves', 'how the two of you love'], Mars: ['what you want', 'what # wants', 'what the two of you want'], Jupiter: ['what you hope for', 'what # hopes for', 'what the two of you hope for'], Saturn: ['what you have committed to', 'what # has committed to', 'what the two of you have committed to'], Ascendant: ['how you meet the world', 'how # meets the world', 'how the two of you meet the world'] };
 const AN = (w) => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
 const ASYM = { conjunct: '☌', sextile: '⚹', square: '□', trine: '△', opposite: '☍' };
 const ANG_Q = { angular: 'an angular place, where the tradition says a planet acts most visibly', succedent: 'a succedent place, where it acts with moderate strength', cadent: 'a cadent place, where it acts more quietly or behind the scenes' };
@@ -643,22 +653,33 @@ function sourcesBlock() {
 <div class="research"><p><b>What research has found.</b> In a double-blind test published in <i>Nature</i>, astrologers did not match birth charts to personality profiles better than chance (Carlson, 1985, <i>Nature</i> 318: 419–425). A reanalysis found a marginal above-chance result, too weak to verify astrology but, its author argued, enough to question Carlson's flat negative (Ertel, 2009, <i>Journal of Scientific Exploration</i> 23(2): 125–137). A review of more than forty controlled studies found astrologers performing no better than chance (Dean and Kelly, 2003, <i>Journal of Consciousness Studies</i> 10(6–7): 175–198).</p><p>So these pages give the tradition's readings in our plain words, after the texts listed above, as prompts for talking and noticing. They do not predict, and they are not a test of whether you two fit.</p></div>`;
   return d;
 }
-// Today's contact for the two of you. Worked out from the shared birth details and the date alone, so both phones
-// show the same contact and the same question.
+// Today's transit for the two of you. SKY.plan chooses it, from the shared birth details and dates alone, so both
+// phones show the same transit and the same question; a point's questions are asked in turn.
 let todayMemo = { k: '' };
 function todayForUs() {
-  const ch = charts(), k = `${tkey}|${chartKey}`; if (todayMemo.k === k) return todayMemo.v;
-  const targets = ['a', 'b'].filter((w) => ch[w]).map((w) => ({ who: w, label: w, chart: ch[w] }));
-  if (ch.comp) targets.push({ who: 'us', label: 'us', chart: ch.comp, composite: true });
-  const t = SKY.today(today, targets), n = Math.abs(dayNo(tkey)) % 4;
-  t.q = ASK[t.hit ? t.hit.tb : 'Moon'][ELEMS[n]];
-  todayMemo = { k, v: t }; return t;
+  const ch = charts(), n = dayNo(tkey), k = `${tkey}|${settings.start}|${chartKey}`; if (todayMemo.k === k) return todayMemo.v;
+  const people = ['a', 'b'].filter((w) => ch[w]).map((w) => ({ who: w, chart: ch[w] })), inside = n >= 1 && n <= 99;
+  const list = people.length ? SKY.plan(inside ? parse(settings.start) : today, inside ? n : 1, people, ch.comp) : [], hit = list[list.length - 1] || null, np = hit ? hit.np : 'Moon', pool = askPool(np);
+  const turn = hit ? list.filter((x) => x && x.np === np).length - 1 : Math.abs(n);
+  const v = { hit, np, moon: SKY.moonSign(today), q: pool[turn % pool.length], charts: people.length };
+  todayMemo = { k, v }; return v;
 }
+const LIST = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
 function todayWords(t) {
-  const h = t.hit; if (!h) return { title: `The Moon is in ${t.moon.sign}`, text: `The tradition reads this as ${t.moon.text}.`, cite: 'No planet closely touches your charts today, so this is the Moon\'s sign.' };
-  const whose = h.g.who === 'us' ? 'your shared' : h.g.who === me() ? 'your' : `${nm(h.g.who)}'s`, np = h.np === 'Ascendant' ? 'rising sign' : h.np;
-  const also = h.g.who === 'us' ? ' "Shared" means the chart you make together, halfway between your two.' : '';
-  return { title: `${h.tb} ${MEETS[h.aspect]} ${whose} ${np}`, text: `The tradition reads this as ${TB[h.tb]} and ${whose} ${NOUN[h.np]}, ${h.verb}.${also}`, cite: `${h.tb} ${h.aspect} ${whose} ${np}, ${h.exact.toFixed(1)}° from exact at noon.` };
+  const h = t.hit, T = nm(them());
+  if (!h) return { title: `The Moon is in ${t.moon.sign}`, when: '', text: `The tradition reads this as ${t.moon.text}.`, why: t.charts ? 'No strong transit to your chart today, so this is the Moon\'s own sign.' : 'With your birth details added, this becomes a transit to your own charts.' };
+  const P = (w) => (w === me() ? 'your' : `${nm(w)}'s`), N = (k) => (k === 'Ascendant' ? 'rising degree' : k);
+  if (h.still) {
+    const o = h.who === 'a' ? 'b' : 'a', mineA = h.who === me(), [x, y] = mineA ? [h.np, h.other] : [h.other, h.np];
+    return { title: `Your ${N(x)} ${MEETS[h.aspect]} ${T}'s ${N(y)}`, when: 'A lasting link between your charts', text: `The tradition reads it as your ${NOUN[x]} and ${T}'s ${NOUN[y]}, ${SKY.VERB[h.aspect]}.`, why: 'No strong transit today, so we turn to one of the closest contacts between your two birth charts.' };
+  }
+  const us = h.who === 'us', mineP = h.who === me(), whose = us ? 'your composite' : `${P(h.who)} natal`, chart = us ? 'your composite chart' : `${P(h.who)} chart`;
+  const isA = h.why.map((r, i) => ({ lord: `${P(h.who)} Time Lord (the planet ruling ${mineP ? 'your' : 'their'} year)`, light: `one of the two lights of ${chart}`, rising: `the point that was rising ${us ? 'in the chart you make together' : mineP ? 'when you were born' : `when ${T} was born`}`, ruler: `the ruler of ${chart}`, strong: i ? 'its strongest planet by sign' : `the strongest planet in ${chart} by sign`, love: i ? 'its planet of love' : `the planet of love in ${chart}` }[r]));
+  const why = [`${CAP(h.np === 'Ascendant' ? 'the rising degree' : THE(h.np))} is ${LIST(isA)}.`];
+  const mv = h.moved.filter((w) => !(w === h.who && h.np === h.tb)); if (mv.length) why.push(`${CAP(THE(h.tb))}, the planet doing the touching, is ${mv.length > 1 ? 'Time Lord for you both' : `${P(mv[0])} Time Lord`} this year.`);
+  if (h.link) why.push(`It also reaches ${P(h.link.who)} ${N(h.link.k)}, which is closely linked to ${P(h.who)} ${N(h.np)} by birth.`);
+  const when = h.exact ? `Exact ${h.at < 0.25 ? 'overnight' : h.at < 0.5 ? 'this morning' : h.at < 0.75 ? 'this afternoon' : 'this evening'}` : `${h.orb < 0.1 ? 'Almost exact' : `${h.orb.toFixed(1)}° from exact`}, ${h.building ? 'and building' : 'and easing'}`;
+  return { title: `${CAP(THE(h.tb))} ${MEETS[h.aspect]} ${whose} ${N(h.np)}`, when, text: `The tradition reads it as a day that ${DOES[h.tb]} ${ABOUT[h.np][us ? 2 : mineP ? 0 : 1].replace('#', T)}, ${TONE[h.aspect]}.`, why: why.join(' ') };
 }
 function setChartTab(t) { chartTab = t; renderCharts(); const c = $('#chartsCard').getBoundingClientRect(); if (c.top < 0) scrollTo(0, scrollY + c.top - 8); }
 function renderCharts() {
@@ -726,9 +747,9 @@ function renderCharts() {
     body.append(plist(c, c.moonApprox), deepReading(c, { pos: 'The composite\'s', kind: 'composite' }));
   } else {
     const t = todayForUs(), tw = todayWords(t), tc = el('div', 'todaycard');
-    tc.append(el('p', 'keye', ch.a || ch.b ? 'Today, for you two' : 'Today'), el('h2', '', tw.title), el('p', '', tw.text), el('p', 'cite', tw.cite));
+    tc.append(el('p', 'keye', ch.a || ch.b ? 'Today, for you two' : 'Today'), el('h2', '', tw.title), ...(tw.when ? [el('p', 'cite', tw.when)] : []), el('p', '', tw.text), el('p', 'twhy', tw.why));
     const aq = el('div', 'asknow'); aq.append(el('p', 'keye', 'Ask each other'), el('p', 'qq', t.q));
-    const an = askNow(tkey); if (an.q) { aq.querySelector('.qq').textContent = an.q; if (an.why) aq.append(el('p', 'after', an.why)); }
+    const an = askNow(tkey); if (an.q) { aq.querySelector('.qq').textContent = an.q; if (an.why && t.hit) aq.append(el('p', 'after', `It touches on ${ABOUT[t.np][t.hit.who === 'us' || t.hit.still ? 2 : t.hit.who === me() ? 0 : 1].replace('#', T)}, so that is what we ask about.`)); }
     if (inJourney(tkey)) {
       if (!couple.local) aq.append(btn(an.m ? 'See today\'s answers' : 'Answer it', goAsk, 'btn'));
       if (an.say) aq.append(el('p', 'after', an.say));

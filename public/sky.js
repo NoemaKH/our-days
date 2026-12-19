@@ -302,20 +302,70 @@
     }
     return out.sort((x, y) => x.orb - y.orb);
   }
-  // The one contact for the two of you today. Targets go in a fixed order (a, b, composite), so both phones
-  // choose the same one. A slow or turning planet can sit on the same contact for a week, so it counts only on
-  // the day it comes closest. No contact: the Moon's sign.
-  function today(d, targets) {
-    const on = (n) => at(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n), 12);
-    const fresh = (x) => {
-      if (x.tb === 'Moon') return true;
-      const orb = (n) => Math.abs(sep(lon(x.tb, on(n)), x.g.chart.pts[x.np]) - x.deg), y = orb(-1), z = orb(1);
-      return (x.exact <= y && x.exact < z) || sep(lon(x.tb, on(0)), lon(x.tb, on(1))) > 0.4;
-    };
-    const hit = personal(d, targets).filter(fresh).sort((x, y) => x.exact - y.exact)[0] || null;
-    const si = signOf(lon('Moon', on(0)));
-    return { hit, moon: { sign: SIGNS[si], elem: ELEM[si % 4], text: ELEM_MOON[ELEM[si % 4]] } };
+  // The day's transit for the two of you, for n days from a start date. To count, a transit must be exact that day
+  // (local midnight to midnight) or, for anything slower than the Moon, within one degree of exact at noon; and it
+  // must touch something that matters:
+  //   in a birth chart: the Sun or Moon, the rising degree, the lord of the year (annual profection), the chart's
+  //   ruler, or its strongest planet by sign; in the composite: its Sun, Moon, rising degree, ruler or Venus.
+  // It counts for more when the moving planet is itself a lord of the year, or when it lands on a close contact
+  // between the two charts. The slower the planet, the more it weighs; the Moon speaks only on days
+  // with nothing slower. A contact or a point just spoken of steps back, so a slow transit does not fill a week.
+  // Everything comes from the shared birth details and dates, so both phones work out the same list.
+  const HEFT = { Saturn: 4, Jupiter: 4, Mars: 2.5, Sun: 2, Venus: 2, Mercury: 1.5, Moon: 0 };
+  const ASPW = { conjunct: 1.5, opposite: 1, square: 1, trine: 0.5 };
+  function keyPoints(c, lord, comp) {
+    const A = analyze(c), out = {}, add = (k, why, w) => { if (c.pts[k] == null || (k === 'Moon' && !c.timeKnown)) return; const o = (out[k] ??= { why: [], w: 0 }); o.why.push(why); o.w = Math.max(o.w, w) + (o.w ? 1 : 0); };
+    if (lord) add(lord, 'lord', 4);
+    add('Sun', 'light', 3.5); add('Moon', 'light', 3.5); add('Ascendant', 'rising', 3);
+    if (A.ruler) add(A.ruler.k, 'ruler', 3);
+    if (comp) add('Venus', 'love', 2.5);
+    else { const best = A.planets.filter((p) => p.k !== 'Moon' || c.timeKnown).sort((x, y) => y.fort.score - x.fort.score)[0]; if (best && best.fort.score > 0) add(best.k, 'strong', 2.5); }
+    return out;
   }
-  const api = { today, ELEM, signOf, TRIP, fortitude, patterns, day, quarters, phaseName, SIGNS, GLYPH, chart, profection, synastry, composite, analyze, luminaries, overlay, dignity, houseOf, personal, place, toUTC, angles, RULER, HOUSE, ORD, MEANS: MEANS2 };
+  function plan(start, n, people, comp) {
+    const mid = (i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const T = []; for (let i = 0; i <= n; i++) { T[i] = {}; for (const b of PLANETS) T[i][b] = lon(b, mid(i)); }
+    const off = (x, y) => { const d = norm(x - y); return d > 180 ? d - 360 : d; };
+    const links = people.length === 2 ? synastry(people[0].chart, people[1].chart).filter((x) => x.orb <= 3 && x.aspect !== 'sextile') : [];
+    const out = [], lastAt = {};
+    for (let i = 0; i < n; i++) {
+      const noon = new Date(mid(i).getTime() + 432e5), lords = people.map((p) => { const f = profection(p.chart, noon); return f && f.lord; });
+      const targets = people.map((p, j) => ({ who: p.who, chart: p.chart, lord: lords[j] })); if (comp) targets.push({ who: 'us', chart: comp, lord: null });
+      const hits = [];
+      for (const g of targets) {
+        const kp = keyPoints(g.chart, g.lord, g.who === 'us');
+        for (const np in kp) for (const tb of PLANETS) for (const asp of ASPECTS) {
+          if (asp.name === 'sextile') continue;
+          for (const side of asp.deg === 0 || asp.deg === 180 ? [1] : [1, -1]) {
+            const goal = g.chart.pts[np] + side * asp.deg, y = off(T[i][tb], goal), z = off(T[i + 1][tb], goal);
+            if (Math.abs(y) > 20 || Math.abs(z) > 20) continue;
+            const exact = y !== z && ((y <= 0 && z > 0) || (y >= 0 && z < 0)), orb = Math.abs(y + z) / 2; if (!exact && (tb === 'Moon' || orb > 1)) continue;
+            const at01 = exact ? y / (y - z) : 0.5, here = T[i][tb] + at01 * off(T[i + 1][tb], T[i][tb]);
+            const moved = [0, 1].filter((j) => lords[j] === tb && (g.who === 'us' || targets[j].who === g.who)).map((j) => targets[j].who);
+            // does it also land on the other end of a close contact between the two charts?
+            let link = null; const me = people.findIndex((p) => p.who === g.who);
+            if (me >= 0) for (const l of links) {
+              const [mineK, othK] = me === 0 ? [l.a, l.b] : [l.b, l.a]; if (mineK !== np) continue;
+              const o = people[1 - me];
+              if (ASPECTS.some((q) => q.deg !== 60 && Math.abs(sep(here, o.chart.pts[othK]) - q.deg) <= 3)) { link = { who: o.who, k: othK, aspect: l.aspect, orb: l.orb }; break; }
+            }
+            const pt = g.who + np, id = tb + asp.name + pt, since = (k) => (lastAt[k] != null ? i - lastAt[k] : 99), a = since(pt), b = since(id);
+            const weight = kp[np].w + HEFT[tb] + ASPW[asp.name] + (moved.length ? 2 : 0) + (link ? 1.5 : 0) + (exact ? 1 : -orb);
+            hits.push({ tb, np, aspect: asp.name, who: g.who, why: kp[np].why, moved, link, exact, at: at01, orb, building: !exact && Math.abs(z) < Math.abs(y), weight,
+              rank: weight - (tb === 'Moon' ? 4 : 0) - (b <= 3 ? 9 : b <= 9 ? 4 : 0) - (a <= 2 ? 2 : a <= 5 ? 1 : 0) });
+          }
+        }
+      }
+      hits.sort((x, y) => y.rank - x.rank || x.at - y.at);
+      // nothing strong today: a standing link between the two charts, the closest ones in turn
+      const all = links.length ? links.slice(0, 5) : [], still = all.length ? all[i % all.length] : null;
+      const h = hits[0] || (still && { still: true, np: still.a, other: still.b, aspect: still.aspect, orb: still.orb, who: people[0].who }) || null; if (h && !h.still) lastAt[h.who + h.np] = lastAt[h.tb + h.aspect + h.who + h.np] = i; out.push(h);
+    }
+    return out;
+  }
+  // with no charts yet: the sign the Moon is in
+  function moonSign(d) { const si = signOf(lon('Moon', at(d, 12))); return { sign: SIGNS[si], elem: ELEM[si % 4], text: ELEM_MOON[ELEM[si % 4]] }; }
+  const VERB = Object.fromEntries(ASPECTS.map((x) => [x.name, x.verb]));
+  const api = { VERB, plan, moonSign, ELEM, signOf, TRIP, fortitude, patterns, day, quarters, phaseName, SIGNS, GLYPH, chart, profection, synastry, composite, analyze, luminaries, overlay, dignity, houseOf, personal, place, toUTC, angles, RULER, HOUSE, ORD, MEANS: MEANS2 };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.OurSky = api;
 })(typeof window !== 'undefined' ? window : globalThis);

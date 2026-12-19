@@ -49,18 +49,18 @@ let f = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (
   // a composite is midpoints, not a moment: no day or night, however the Sun sits
   const other = S.chart({ date: '1988-12-29', time: '05:15', place: { lat: 43.66, lon: -70.26, tz: 'America/New_York' } }), cmp = S.composite(dayC, other);
   ok(cmp.timeKnown && S.analyze(cmp).sect === null && S.analyze(cmp).ruler, 'a composite has a rising sign but is never called a day or night chart');
-  // today's contact: the same pick whichever order the partners sit in, one a day, and the Moon's sign when nothing is close
+  // the day's transit: substantial, true to the sky, the same on both phones, and it moves on
   {
-    const T = (x, y) => [{ label: 'a', chart: x }, { label: 'b', chart: y }, { label: 'us', chart: cmp, composite: true }];
-    let hits = 0, same = true, run = 0, long = 0, prev = '', tooWide = 0;
-    for (let i = 0; i < 99; i++) {
-      const d = new Date(2026, 11, 18 + i), t = S.today(d, T(dayC, other)), u = S.today(d, T(dayC, other).reverse()), id = (z) => (z.hit ? z.hit.tb + z.hit.aspect + z.hit.np + z.hit.g.label : 'moon' + z.moon.sign);
-      if (t.hit) { hits++; if (t.hit.exact > (t.hit.tb === 'Moon' ? 4 : 1)) tooWide++; } if (id(t) !== id(u)) same = false;
-      run = id(t) === prev ? run + 1 : 1; long = Math.max(long, run); prev = id(t);
-    }
-    console.log(`     (99 days: ${hits} with a contact, longest the same one stays is ${long} days)`);
-    ok(same && tooWide === 0 && hits > 60 && long <= 4, "today's contact: same on both phones, within orb, and it moves on");
-    const none = S.today(new Date(2026, 11, 18), []); ok(none.hit === null && S.SIGNS.includes(none.moon.sign) && none.moon.text.length > 20, 'with no charts, today falls back to the sign the Moon is in');
+    const P = [{ who: 'a', chart: dayC }, { who: 'b', chart: other }], from = new Date(2026, 11, 18), run = S.plan(from, 99, P, cmp), hits = run.filter((h) => h && !h.still);
+    const where = (b, t) => (b === 'Moon' ? A.EclipticGeoMoon(t).lon : b === 'Sun' ? A.SunPosition(t).elon : A.Ecliptic(A.GeoVector(b, t, true)).elon), deg = { conjunct: 0, square: 90, trine: 120, opposite: 180 };
+    const off = run.map((h, i) => { if (!h || h.still) return 0; const t = new Date(new Date(2026, 11, 18 + i).getTime() + h.at * 864e5), c = h.who === 'a' ? dayC : h.who === 'b' ? other : cmp; let d = Math.abs(where(h.tb, t) - c.pts[h.np]) % 360; if (d > 180) d = 360 - d; return Math.abs(d - deg[h.aspect]) - (h.exact ? 0 : 1); });
+    ok(Math.max(...off) < 0.1, `every transit checked against the sky: exact ones within 0.1° at the hour given, the rest within 1° (worst ${Math.max(...off).toFixed(3)})`);
+    ok(hits.length >= 95 && hits.every((h) => h.why.length), `${hits.length} of 99 days have a transit, every one to a Time Lord, light, rising degree, ruler or strongest planet`);
+    const lordOk = run.every((h, i) => !h || h.still || !h.why.includes('lord') || S.profection(h.who === 'a' ? dayC : other, new Date(2026, 11, 18 + i, 12)).lord === h.np); ok(lordOk, 'a planet called the Time Lord is the one profection gives for that date');
+    const id = (h) => h && [h.tb, h.aspect, h.who, h.np].join(), rep = run.filter((h, i) => i && id(h) === id(run[i - 1])).length, moon = hits.filter((h) => h.tb === 'Moon').length; ok(rep === 0 && moon < 35, `never the same one two days running; the Moon speaks on ${moon}`);
+    ok(id(S.plan(from, 40, P, cmp)[39]) === id(run[39]), 'a day gives the same transit however far ahead the list is made');
+    const one = S.plan(from, 99, [{ who: 'a', chart: S.chart({ date: '1990-07-04', time: '', place: { lat: 44.48, lon: -73.21, tz: 'America/New_York' } }) }], null); ok(one.every((h) => !h || (h.np !== 'Ascendant' && h.np !== 'Moon' && !h.why.includes('lord'))), 'without a birth time: no rising degree, natal Moon or Time Lord is claimed');
+    ok(S.SIGNS.includes(S.moonSign(from).sign), 'with no charts, there is the sign the Moon is in');
   }
   ok(S.synastry(dayC, other).every((x) => x.always && !/today|a good day/i.test(x.always)), 'birth contacts carry timeless lines, never "today"');
   const l = S.luminaries({ pts: { Sun: 15, Moon: 135 }, timeKnown: true }, { pts: { Sun: 255, Moon: 75 }, timeKnown: true });
