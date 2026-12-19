@@ -46,9 +46,23 @@ let f = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (
   const dayC = S.chart({ date: '1990-07-04', time: '12:00', place: { lat: 44.48, lon: -73.21, tz: 'America/New_York' } }), nightC = S.chart({ date: '1990-07-04', time: '00:30', place: { lat: 44.48, lon: -73.21, tz: 'America/New_York' } });
   ok(S.analyze(dayC).sect === 'day' && S.analyze(nightC).sect === 'night', 'sect: noon birth is a day chart, half past midnight a night chart');
   ok(S.analyze(dayC).planets.find((p) => p.k === 'Sun').house === S.houseOf(dayC, dayC.pts.Sun) && [9, 10, 11].includes(S.houseOf(dayC, dayC.pts.Sun)), 'a noon Sun sits high, in a 9th-11th whole-sign house');
-  // Davison: halfway in time and on the shorter arc in space
-  const dv = S.davison(dayC, Object.assign({}, nightC, { lon: 170 }));
-  ok(Math.abs(dv.t - (dayC.t.getTime() + nightC.t.getTime()) / 2) < 1 && Math.abs(dv.lon - (-131.605)) < 0.01 && Math.abs(dv.lat - 44.48) < 1e-9, 'Davison takes the midpoint in time and the shorter-arc midpoint in longitude');
+  // a composite is midpoints, not a moment: no day or night, however the Sun sits
+  const other = S.chart({ date: '1988-12-29', time: '05:15', place: { lat: 43.66, lon: -70.26, tz: 'America/New_York' } }), cmp = S.composite(dayC, other);
+  ok(cmp.timeKnown && S.analyze(cmp).sect === null && S.analyze(cmp).ruler, 'a composite has a rising sign but is never called a day or night chart');
+  // today's contact: the same pick whichever order the partners sit in, one a day, and the Moon's sign when nothing is close
+  {
+    const T = (x, y) => [{ label: 'a', chart: x }, { label: 'b', chart: y }, { label: 'us', chart: cmp, composite: true }];
+    let hits = 0, same = true, run = 0, long = 0, prev = '', tooWide = 0;
+    for (let i = 0; i < 99; i++) {
+      const d = new Date(2026, 11, 18 + i), t = S.today(d, T(dayC, other)), u = S.today(d, T(dayC, other).reverse()), id = (z) => (z.hit ? z.hit.tb + z.hit.aspect + z.hit.np + z.hit.g.label : 'moon' + z.moon.sign);
+      if (t.hit) { hits++; if (t.hit.exact > (t.hit.tb === 'Moon' ? 4 : 1)) tooWide++; } if (id(t) !== id(u)) same = false;
+      run = id(t) === prev ? run + 1 : 1; long = Math.max(long, run); prev = id(t);
+    }
+    console.log(`     (99 days: ${hits} with a contact, longest the same one stays is ${long} days)`);
+    ok(same && tooWide === 0 && hits > 60 && long <= 4, "today's contact: same on both phones, within orb, and it moves on");
+    const none = S.today(new Date(2026, 11, 18), []); ok(none.hit === null && S.SIGNS.includes(none.moon.sign) && none.moon.text.length > 20, 'with no charts, today falls back to the sign the Moon is in');
+  }
+  ok(S.synastry(dayC, other).every((x) => x.always && !/today|a good day/i.test(x.always)), 'birth contacts carry timeless lines, never "today"');
   const l = S.luminaries({ pts: { Sun: 15, Moon: 135 }, timeKnown: true }, { pts: { Sun: 255, Moon: 75 }, timeKnown: true });
   ok(l.find((x) => x.a === 'Sun' && x.b === 'Sun').kind === 'trine' && l.find((x) => x.a === 'Sun' && x.b === 'Moon').kind === 'sextile' && l.find((x) => x.a === 'Moon' && x.b === 'Moon').kind === 'sextile', 'Ptolemy IV.5 luminary test counts aspects by sign');
   // Lilly's points: Sun in Leo by day = domicile 5 + triplicity 3; Saturn in Aries by night = fall -4; Mars in Cancer = fall -4 + triplicity 3 (water)

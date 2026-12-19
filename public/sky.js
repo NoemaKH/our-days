@@ -9,11 +9,11 @@
   // Planet significations, after Ptolemy (Tetrabiblos, Book I) and Lilly (Christian Astrology, 1647, Book I)
   const MEANS = { Sun: 'the heart of the self', Moon: 'feeling', Mercury: 'words', Venus: 'love', Mars: 'desire', Jupiter: 'generosity', Saturn: 'commitment' };
   const ASPECTS = [
-    { deg: 0, name: 'conjunct', verb: 'meeting and blending', invite: 'Notice where you two are blending, and where each of you still needs your own room.' },
-    { deg: 60, name: 'sextile', verb: 'opening a gentle door to each other', invite: 'Say yes to one small thing the other suggests today.' },
-    { deg: 90, name: 'square', verb: 'pressing on each other, asking for effort', invite: 'If something chafes today, name it gently, then reach for each other\'s hand.' },
-    { deg: 120, name: 'trine', verb: 'flowing together easily', invite: 'A good day to let it be easy between you.' },
-    { deg: 180, name: 'opposite', verb: 'facing each other, asking for balance', invite: 'Try trading places: say what you think the other is feeling, then ask.' }
+    { deg: 0, name: 'conjunct', verb: 'meeting and blending', invite: 'Notice where you two are blending, and where each of you still needs your own room.', always: 'Worth asking now and then: where do you two blend, and where does each of you still need your own room?' },
+    { deg: 60, name: 'sextile', verb: 'opening a gentle door to each other', invite: 'Say yes to one small thing the other suggests today.', always: 'A door that opens when one of you knocks. Asking is the whole of it.' },
+    { deg: 90, name: 'square', verb: 'pressing on each other, asking for effort', invite: 'If something chafes today, name it gently, then reach for each other\'s hand.', always: 'When this one chafes, name it gently, then reach for each other\'s hand.' },
+    { deg: 120, name: 'trine', verb: 'flowing together easily', invite: 'A good day to let it be easy between you.', always: 'Something to lean on when other things are hard.' },
+    { deg: 180, name: 'opposite', verb: 'facing each other, asking for balance', invite: 'Try trading places: say what you think the other is feeling, then ask.', always: 'When you are on opposite sides of something, try trading places: say what you think the other is feeling, then ask.' }
   ];
   const ELEM_MOON = {
     fire: 'feeling that runs warm and quick: play, courage, spontaneity',
@@ -165,15 +165,6 @@
     if (timeKnown) { const an = angles(t, lat, lonE); pts.Ascendant = an.asc; pts.Midheaven = an.mc; c.ascSign = signOf(an.asc); }
     return c;
   }
-  // Davison relationship chart: a real moment and place, halfway between the two births in time
-  // and (shortest-arc) in space; the "uncorrected" form.
-  function davison(a, b) {
-    if (!a || !b) return null;
-    const t = new Date((a.t.getTime() + b.t.getTime()) / 2), d = norm(b.lon - a.lon);
-    const lonE = ((a.lon + (d > 180 ? (d - 360) / 2 : d / 2) + 540) % 360) - 180, lat = (a.lat + b.lat) / 2;
-    const c = chartAt(t, lat, lonE, a.timeKnown && b.timeKnown, t.toISOString().slice(0, 10));
-    c.moonApprox = !(a.timeKnown && b.timeKnown); return c;
-  }
   // ---- the tradition's grammar: dignity, sect, houses, aspects (Ptolemy, Tetrabiblos I.5-19; Lilly, Christian Astrology I) ----
   const DOM = { Sun: [4], Moon: [3], Mercury: [2, 5], Venus: [1, 6], Mars: [0, 7], Jupiter: [8, 11], Saturn: [9, 10] };
   const EXA = { Sun: 0, Moon: 1, Mercury: 5, Venus: 11, Mars: 9, Jupiter: 3, Saturn: 6 };
@@ -186,7 +177,8 @@
   }
   const houseOf = (c, l) => (c && c.timeKnown && c.ascSign != null ? ((signOf(l) - c.ascSign + 12) % 12) + 1 : null);
   // above the horizon when the Sun is between the Descendant and the Ascendant through the Midheaven
-  const sect = (c) => (c && c.timeKnown && c.pts.Ascendant != null ? (norm(c.pts.Sun - c.pts.Ascendant) >= 180 ? 'day' : 'night') : null);
+  // (a composite is midpoints, not a moment, so it has no day or night)
+  const sect = (c) => (c && !c.midpoint && c.timeKnown && c.pts.Ascendant != null ? (norm(c.pts.Sun - c.pts.Ascendant) >= 180 ? 'day' : 'night') : null);
   function aspectsWithin(c, moonOk) {
     const ks = PLANETS.filter((k) => k !== 'Moon' || moonOk), out = [];
     for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
@@ -273,7 +265,7 @@
       for (const asp of ASPECTS) {
         const orb = Math.abs(s - asp.deg); if (orb > orbMax) continue;
         const love = ['Venus', 'Mars', 'Moon', 'Sun', 'Ascendant'], w = orb - (love.includes(p) && love.includes(q) ? 1.5 : 0);
-        out.push({ a: p, b: q, aspect: asp.name, orb, w, verb: asp.verb, invite: asp.invite });
+        out.push({ a: p, b: q, aspect: asp.name, orb, w, verb: asp.verb, always: asp.always });
       }
     }
     return out.sort((x, y) => x.w - y.w);
@@ -283,7 +275,7 @@
     if (!a || !b) return null;
     const mid = (x, y) => { const d = norm(y - x); return norm(d > 180 ? x + (d - 360) / 2 : x + d / 2); };
     const pts = {}; for (const k of PLANETS) pts[k] = mid(a.pts[k], b.pts[k]);
-    const c = { pts, timeKnown: a.timeKnown && b.timeKnown, moonApprox: !(a.timeKnown && b.timeKnown) };
+    const c = { pts, midpoint: true, timeKnown: a.timeKnown && b.timeKnown, moonApprox: !(a.timeKnown && b.timeKnown) };
     if (c.timeKnown) { pts.Ascendant = mid(a.pts.Ascendant, b.pts.Ascendant); pts.Midheaven = mid(a.pts.Midheaven, b.pts.Midheaven); c.ascSign = signOf(pts.Ascendant); }
     return c;
   }
@@ -304,12 +296,26 @@
           const lim = tb === 'Moon' ? 4 : ['Jupiter', 'Saturn'].includes(tb) ? 0.6 : 1, orb = Math.abs(s - asp.deg);
           if (orb > lim) continue;
           const isLord = g.lord === tb;
-          out.push({ kind: 'natal', title: `${tb} ${asp.name} ${g.label} ${np}`, text: `The tradition reads this as ${MEANS[tb]} ${asp.verb} with ${MEANS2[np]}${g.composite ? ' in the chart you make together' : ''}.${isLord ? ` ${tb} rules ${g.label === 'your' ? 'your' : g.label} year.` : ''}`, invite: asp.invite, orb: orb - (isLord ? 2 : 0) - (g.composite ? 0.5 : 0) });
+          out.push({ kind: 'natal', tb, np, g, aspect: asp.name, deg: asp.deg, verb: asp.verb, exact: orb, title: `${tb} ${asp.name} ${g.label} ${np}`, text: `The tradition reads this as ${MEANS[tb]} ${asp.verb} with ${MEANS2[np]}${g.composite ? ' in the chart you make together' : ''}.${isLord ? ` ${tb} rules ${g.label === 'your' ? 'your' : g.label} year.` : ''}`, invite: asp.invite, orb: orb - (isLord ? 2 : 0) - (g.composite ? 0.5 : 0) });
         }
       }
     }
     return out.sort((x, y) => x.orb - y.orb);
   }
-  const api = { TRIP, fortitude, patterns, day, quarters, phaseName, SIGNS, GLYPH, chart, profection, synastry, composite, davison, analyze, luminaries, overlay, dignity, houseOf, personal, place, toUTC, angles, RULER, HOUSE, ORD, MEANS: MEANS2 };
+  // The one contact for the two of you today. Targets go in a fixed order (a, b, composite), so both phones
+  // choose the same one. A slow or turning planet can sit on the same contact for a week, so it counts only on
+  // the day it comes closest. No contact: the Moon's sign.
+  function today(d, targets) {
+    const on = (n) => at(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n), 12);
+    const fresh = (x) => {
+      if (x.tb === 'Moon') return true;
+      const orb = (n) => Math.abs(sep(lon(x.tb, on(n)), x.g.chart.pts[x.np]) - x.deg), y = orb(-1), z = orb(1);
+      return (x.exact <= y && x.exact < z) || sep(lon(x.tb, on(0)), lon(x.tb, on(1))) > 0.4;
+    };
+    const hit = personal(d, targets).filter(fresh).sort((x, y) => x.exact - y.exact)[0] || null;
+    const si = signOf(lon('Moon', on(0)));
+    return { hit, moon: { sign: SIGNS[si], elem: ELEM[si % 4], text: ELEM_MOON[ELEM[si % 4]] } };
+  }
+  const api = { today, ELEM, signOf, TRIP, fortitude, patterns, day, quarters, phaseName, SIGNS, GLYPH, chart, profection, synastry, composite, analyze, luminaries, overlay, dignity, houseOf, personal, place, toUTC, angles, RULER, HOUSE, ORD, MEANS: MEANS2 };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.OurSky = api;
 })(typeof window !== 'undefined' ? window : globalThis);
