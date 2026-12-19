@@ -218,7 +218,19 @@ function replay(tm) {
   return true;
 }
 
+// who has answered today's question from the charts, in words; the Day page and the Charts page both use it
+function askState(q) {
+  const T = nm(them()), noteOf = (w) => ((marks[tkey] && marks[tkey][w] && marks[tkey][w].note) || ''), iDid = noteOf(me()).includes(q), theyDid = noteOf(them()).includes(q);
+  return { iDid, go: iDid ? 'Open today\'s note' : 'Answer in today\'s note', say: theyDid ? (mine(tkey) ? `${T} has answered. It's in today's notes.` : `${T} has answered. It opens when you draw your half.`) : iDid ? `You've answered. ${T} can read it after drawing today's half.` : '' };
+}
+function renderAskDay() {
+  const c = $('#askDay'); let t = null; if (SKY && sel === tkey && inJourney(tkey)) try { t = todayForUs(); } catch (e) {}
+  c.hidden = !t; if (!t) return;
+  const st = askState(t.q); $('#askDayQ').textContent = t.q; $('#askDayGo').textContent = st.go; $('#askDayS').textContent = st.say; $('#askDayS').hidden = !st.say;
+}
+$('#askDayGo').addEventListener('click', () => answerToday($('#askDayQ').textContent));
 function renderNotes() {
+  renderAskDay();
   const a = mine(sel), fut = parse(sel) > today;
   $('#notebox').hidden = fut || !a || !inJourney(sel);
   const ta = $('#note'); if (document.activeElement !== ta) ta.value = a ? withAsk(marks[sel][me()].note || '') : '';
@@ -340,12 +352,12 @@ function saveNote() {
   if (askQ && k === tkey) { if (v.trimEnd().endsWith(askQ)) v = v.trimEnd().slice(0, -askQ.length).trimEnd(); else askQ = ''; } if (marks[k][me()].note === v) return; marks[k][me()].note = v; writeMark(k);
 }
 function answerToday(q) {
-  const had = mine(tkey); askQ = q; select(tkey, true); turn('day');
+  const had = mine(tkey), here = face === 'day'; askQ = q; $('#note').blur(); select(tkey, true); turn('day');
   const land = () => {
     if (!had) { $('#pad').scrollIntoView({ block: 'center' }); toast('Draw your half of the X first. The question is waiting in your note underneath.'); return; }
     const ta = $('#note'); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollIntoView({ block: 'center' });
   };
-  setTimeout(land, calm.matches ? 60 : 620);
+  setTimeout(land, calm.matches || here ? 60 : 620);
 }
 $('#note').addEventListener('input', () => { clearTimeout(noteT); noteT = setTimeout(saveNote, 900); });
 $('#note').addEventListener('blur', () => { clearTimeout(noteT); saveNote(); });
@@ -695,11 +707,10 @@ function renderCharts() {
     const t = todayForUs(), tw = todayWords(t), tc = el('div', 'todaycard');
     tc.append(el('p', 'keye', ch.a || ch.b ? 'Today, for you two' : 'Today'), el('h2', '', tw.title), el('p', '', tw.text), el('p', 'cite', tw.cite));
     const aq = el('div', 'asknow'); aq.append(el('p', 'keye', 'Ask each other'), el('p', 'qq', t.q));
-    const noteOf = (w) => ((marks[tkey] && marks[tkey][w] && marks[tkey][w].note) || ''), iDid = noteOf(me()).includes(t.q), theyDid = noteOf(them()).includes(t.q);
+    const st = askState(t.q);
     if (inJourney(tkey)) {
-      aq.append(btn(iDid ? 'Open today\'s note' : 'Answer in today\'s note', () => answerToday(t.q), 'btn'));
-      if (theyDid) aq.append(el('p', 'after', mine(tkey) ? `${T} has answered. It's in today's notes.` : `${T} has answered. It opens when you draw your half.`));
-      else if (iDid) aq.append(el('p', 'after', `You've answered. ${T} can read it after drawing today's half.`));
+      aq.append(btn(st.go, () => answerToday(t.q), 'btn'));
+      if (st.say) aq.append(el('p', 'after', st.say));
     } else aq.append(el('p', 'after', 'Ask it out loud. Notes are for your ninety-nine days.'));
     body.append(tc, aq);
     const A0 = ch[me()], B0 = ch[them()];
