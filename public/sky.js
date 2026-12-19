@@ -302,65 +302,126 @@
     }
     return out.sort((x, y) => x.orb - y.orb);
   }
-  // The day's transit for the two of you, for n days from a start date. To count, a transit must be exact that day
-  // (local midnight to midnight) or, for anything slower than the Moon, within one degree of exact at noon; and it
-  // must touch something that matters:
+  // The day's transit for the two of you, for n days from a start date ('YYYY-MM-DD'). It must touch a point that matters:
   //   in a birth chart: the Sun or Moon, the rising degree, the lord of the year (annual profection), the chart's
   //   ruler, or its strongest planet by sign; in the composite: its Sun, Moon, rising degree, ruler or Venus.
-  // It counts for more when the moving planet is itself a lord of the year, or when it lands on a close contact
-  // between the two charts. The slower the planet, the more it weighs; the Moon speaks only on days
-  // with nothing slower. A contact or a point just spoken of steps back, so a slow transit does not fill a week.
-  // Everything comes from the shared birth details and dates, so both phones work out the same list.
-  const HEFT = { Saturn: 4, Jupiter: 4, Mars: 2.5, Sun: 2, Venus: 2, Mercury: 1.5, Moon: 0 };
+  // The whole run is planned at once, so the big days are kept for what peaks on them:
+  //   1. Mars and everything slower, and new and full Moons on a key point, are booked first, heaviest first, on the
+  //      day they are exact (or closest). When two want one day, the lighter takes a neighbour while still within 1°.
+  //   2. The days left take the strongest exact Sun, Mercury or Venus transit, or a slower one still within 1°.
+  //   3. The Moon's own transits, which last hours, are used only when a day has nothing else; then a standing
+  //      link between the two birth charts.
+  // Uranus, Neptune and Pluto count only to a Sun, Moon or rising degree. Sextiles and the Midheaven are left out.
+  // One clock for both phones: a day runs 05:00 to 05:00 UTC wherever each phone is, so the list never differs.
+  const CLOCK = 5, DAY = 864e5, OUTER = ['Uranus', 'Neptune', 'Pluto'], MOVERS = PLANETS.concat(OUTER), SLOW = ['Jupiter', 'Saturn', ...OUTER];
+  const HEFT = { Saturn: 4, Jupiter: 4, Uranus: 3.5, Neptune: 3.5, Pluto: 3.5, Mars: 3, Sun: 2, Venus: 2, Mercury: 1.5, Moon: 0 };
   const ASPW = { conjunct: 1.5, opposite: 1, square: 1, trine: 0.5 };
   function keyPoints(c, lord, comp) {
     const A = analyze(c), out = {}, add = (k, why, w) => { if (c.pts[k] == null || (k === 'Moon' && !c.timeKnown)) return; const o = (out[k] ??= { why: [], w: 0 }); o.why.push(why); o.w = Math.max(o.w, w) + (o.w ? 1 : 0); };
     if (lord) add(lord, 'lord', 4);
-    add('Sun', 'light', 3.5); add('Moon', 'light', 3.5); add('Ascendant', 'rising', 3);
+    add('Sun', 'light', 3.5); add('Moon', 'light', 3.5); add('Ascendant', 'rising', 2);
     if (A.ruler) add(A.ruler.k, 'ruler', 3);
     if (comp) add('Venus', 'love', 2.5);
-    else { const best = A.planets.filter((p) => p.k !== 'Moon' || c.timeKnown).sort((x, y) => y.fort.score - x.fort.score)[0]; if (best && best.fort.score > 0) add(best.k, 'strong', 2.5); }
+    else {
+      const r = A.planets.filter((p) => p.k !== 'Moon' || c.timeKnown).sort((x, y) => y.fort.score - x.fort.score);
+      if (r[0] && r[0].fort.score > 0) add(r[0].k, r[1] && r[1].fort.score === r[0].fort.score ? 'strongtie' : 'strong', 2.5);
+    }
     return out;
   }
-  function plan(start, n, people, comp) {
-    const mid = (i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-    const T = []; for (let i = 0; i <= n; i++) { T[i] = {}; for (const b of PLANETS) T[i][b] = lon(b, mid(i)); }
-    const off = (x, y) => { const d = norm(x - y); return d > 180 ? d - 360 : d; };
-    const links = people.length === 2 ? synastry(people[0].chart, people[1].chart).filter((x) => x.orb <= 3 && x.aspect !== 'sextile') : [];
-    const out = [], lastAt = {};
-    for (let i = 0; i < n; i++) {
-      const noon = new Date(mid(i).getTime() + 432e5), lords = people.map((p) => { const f = profection(p.chart, noon); return f && f.lord; });
-      const targets = people.map((p, j) => ({ who: p.who, chart: p.chart, lord: lords[j] })); if (comp) targets.push({ who: 'us', chart: comp, lord: null });
-      const hits = [];
-      for (const g of targets) {
-        const kp = keyPoints(g.chart, g.lord, g.who === 'us');
-        for (const np in kp) for (const tb of PLANETS) for (const asp of ASPECTS) {
+  const off = (x, y) => { const d = norm(x - y); return d > 180 ? d - 360 : d; };
+  const PERSONAL = ['Sun', 'Moon', 'Venus', 'Mars', 'Ascendant'];
+  function plan(startKey, n, people, comp) {
+    const [Y, M, D] = startKey.split('-').map(Number), t0 = Date.UTC(Y, M - 1, D, CLOCK), begin = (i) => new Date(t0 + i * DAY), noonOf = (i) => new Date(Y, M - 1, D + i, 12);
+    const T = []; for (let i = 0; i <= n; i++) { T[i] = {}; for (const b of MOVERS) T[i][b] = lon(b, begin(i)); }
+    const links = people.length === 2 ? synastry(people[0].chart, people[1].chart).filter((x) => x.orb <= 3 && x.aspect !== 'sextile' && (PERSONAL.includes(x.a) || PERSONAL.includes(x.b))) : [];
+    const lordsOn = (i) => people.map((p) => { const f = profection(p.chart, noonOf(i)); return f && f.lord; });
+    const days = []; for (let i = 0; i < n; i++) {
+      const lords = lordsOn(i), same = i && days[i - 1].lords.join() === lords.join();
+      const G = people.map((p, j) => ({ who: p.who, chart: p.chart, lord: lords[j] })); if (comp) G.push({ who: 'us', chart: comp, lord: null });
+      days.push({ lords, G, kp: same ? days[i - 1].kp : G.map((g) => keyPoints(g.chart, g.lord, g.who === 'us')) });
+    }
+    // does the moving planet also reach the other end of a close contact between the two charts?
+    const linkOf = (who, np, here) => {
+      const m = people.findIndex((p) => p.who === who); if (m < 0) return null;
+      for (const l of links) {
+        const [mine, oth] = m === 0 ? [l.a, l.b] : [l.b, l.a]; if (mine !== np) continue;
+        if (ASPECTS.some((q) => q.deg !== 60 && Math.abs(sep(here, people[1 - m].chart.pts[oth]) - q.deg) <= 1.5)) return { who: people[1 - m].who, k: oth, aspect: l.aspect, orb: l.orb };
+      }
+      return null;
+    };
+    const make = (i, gi, np, tb, aspect, goal, here, more) => {
+      const { lords, G, kp } = days[i], g = G[gi], k = kp[gi][np], moved = people.filter((p, j) => lords[j] === tb && (g.who === 'us' || p.who === g.who)).map((p) => p.who), link = linkOf(g.who, np, here);
+      return { tb, np, aspect, who: g.who, why: k.why, moved, link, goal, timed: g.chart.timeKnown, id: [tb, aspect, g.who, np].join(' '), pt: g.who + np,
+        weight: k.w + (HEFT[tb] ?? 0) + (ASPW[aspect] ?? 0) + (moved.length ? 2 : 0) + (link ? 1.5 : 0) + (tb === np && aspect === 'conjunct' && g.who !== 'us' ? 2 : 0), ...more };
+    };
+    const daily = Array.from({ length: n }, () => []), moon = Array.from({ length: n }, () => []), peaks = [], runs = {};
+    for (let i = 0; i < n; i++) days[i].G.forEach((g, gi) => {
+      for (const np in days[i].kp[gi]) for (const tb of MOVERS) {
+        if (OUTER.includes(tb) && !['Sun', 'Moon', 'Ascendant'].includes(np)) continue;
+        for (const asp of ASPECTS) {
           if (asp.name === 'sextile') continue;
           for (const side of asp.deg === 0 || asp.deg === 180 ? [1] : [1, -1]) {
-            const goal = g.chart.pts[np] + side * asp.deg, y = off(T[i][tb], goal), z = off(T[i + 1][tb], goal);
+            const goal = norm(g.chart.pts[np] + side * asp.deg), y = off(T[i][tb], goal), z = off(T[i + 1][tb], goal);
             if (Math.abs(y) > 20 || Math.abs(z) > 20) continue;
             const exact = y !== z && ((y <= 0 && z > 0) || (y >= 0 && z < 0)), orb = Math.abs(y + z) / 2; if (!exact && (tb === 'Moon' || orb > 1)) continue;
-            const at01 = exact ? y / (y - z) : 0.5, here = T[i][tb] + at01 * off(T[i + 1][tb], T[i][tb]);
-            const moved = [0, 1].filter((j) => lords[j] === tb && (g.who === 'us' || targets[j].who === g.who)).map((j) => targets[j].who);
-            // does it also land on the other end of a close contact between the two charts?
-            let link = null; const me = people.findIndex((p) => p.who === g.who);
-            if (me >= 0) for (const l of links) {
-              const [mineK, othK] = me === 0 ? [l.a, l.b] : [l.b, l.a]; if (mineK !== np) continue;
-              const o = people[1 - me];
-              if (ASPECTS.some((q) => q.deg !== 60 && Math.abs(sep(here, o.chart.pts[othK]) - q.deg) <= 3)) { link = { who: o.who, k: othK, aspect: l.aspect, orb: l.orb }; break; }
-            }
-            const pt = g.who + np, id = tb + asp.name + pt, since = (k) => (lastAt[k] != null ? i - lastAt[k] : 99), a = since(pt), b = since(id);
-            const weight = kp[np].w + HEFT[tb] + ASPW[asp.name] + (moved.length ? 2 : 0) + (link ? 1.5 : 0) + (exact ? 1 : -orb);
-            hits.push({ tb, np, aspect: asp.name, who: g.who, why: kp[np].why, moved, link, exact, at: at01, orb, building: !exact && Math.abs(z) < Math.abs(y), weight,
-              rank: weight - (tb === 'Moon' ? 4 : 0) - (b <= 3 ? 9 : b <= 9 ? 4 : 0) - (a <= 2 ? 2 : a <= 5 ? 1 : 0) });
+            const f = exact ? y / (y - z) : 0.5, h = make(i, gi, np, tb, asp.name, goal, T[i][tb] + f * off(T[i + 1][tb], T[i][tb]), { day: i, exact, orb, peak: exact ? t0 + (i + f) * DAY : null });
+            if (tb === 'Moon') { h.peakDay = i; h.peakExact = true; moon[i].push(h); continue; }
+            daily[i].push(h); (runs[h.id + side] ??= []).push(h);
           }
         }
       }
-      hits.sort((x, y) => y.rank - x.rank || x.at - y.at);
-      // nothing strong today: a standing link between the two charts, the closest ones in turn
-      const all = links.length ? links.slice(0, 5) : [], still = all.length ? all[i % all.length] : null;
-      const h = hits[0] || (still && { still: true, np: still.a, other: still.b, aspect: still.aspect, orb: still.orb, who: people[0].who }) || null; if (h && !h.still) lastAt[h.who + h.np] = lastAt[h.tb + h.aspect + h.who + h.np] = i; out.push(h);
+    });
+    // each stretch within orb has its peaks: the exact days, or failing those the closest day
+    const near = (h) => t0 + (h.day + 0.5) * DAY;
+    for (const k in runs) {
+      const spans = []; for (const h of runs[k]) { const s = spans[spans.length - 1]; if (s && h.day - s[s.length - 1].day <= 1) s.push(h); else spans.push([h]); }
+      for (const s of spans) {
+        const ex = s.filter((h) => h.exact), best = s.reduce((a, b) => (b.orb < a.orb ? b : a)), top = ex.length ? ex : [best];
+        // closest only because the run begins or ends there: it has no peak to point to
+        const edge = !ex.length && ((best.day === 0 && s[0].day === 0) || (best.day === n - 1));
+        for (const h of s) { const q = top.reduce((a, b) => (Math.abs(b.day - h.day) < Math.abs(a.day - h.day) ? b : a)); h.peakDay = q.day; h.peakExact = q.exact; h.edge = edge; if (!h.exact) h.peak = q.peak || near(q); h.span = s; }
+        if (s[0].tb === 'Mars' || SLOW.includes(s[0].tb)) top.forEach((h, x) => { if (!x || h.day - top[x - 1].day > 5) peaks.push(h); });
+      }
     }
+    // new and full Moons on a key point, within 2° (4° for an eclipse)
+    { const end = begin(n), ecs = []; let l = A.SearchLunarEclipse(begin(-1)); while (l.peak.date < begin(n + 1)) { ecs.push([l.peak.date.getTime(), l.kind]); l = A.NextLunarEclipse(l.peak); }
+      let e = A.SearchGlobalSolarEclipse(begin(-1)); while (e.peak.date < begin(n + 1)) { ecs.push([e.peak.date.getTime(), e.kind]); e = A.NextGlobalSolarEclipse(e.peak); }
+      for (let q = A.SearchMoonQuarter(begin(0)); q.time.date < end; q = A.NextMoonQuarter(q)) {
+        if (q.quarter % 2) continue; const t = q.time.date.getTime(), i = Math.floor((t - t0) / DAY), at0 = lon('Moon', q.time.date), ec = ecs.find((x) => Math.abs(x[0] - t) < DAY / 2);
+        if (i < 0 || i >= n) continue;
+        days[i].G.forEach((g, gi) => { for (const np in days[i].kp[gi]) for (const aspect of q.quarter ? ['conjunct', 'opposite'] : ['conjunct']) {
+          const goal = norm(g.chart.pts[np] + (aspect === 'opposite' ? 180 : 0)), orb = Math.abs(off(at0, goal)); if (orb > (ec ? 4 : 2)) continue;
+          const h = make(i, gi, np, q.quarter ? 'Full Moon' : 'New Moon', aspect, goal, at0, { day: i, exact: true, orb, peak: t, peakDay: i, peakExact: true, lunation: true, eclipse: ec ? ec[1] : '' }); h.weight += (ec ? 4.5 : 2.5) - orb / 2; h.span = [h]; peaks.push(h);
+        } });
+      } }
+    const out = Array(n).fill(null), gap = (i, f) => { let m = 99; out.forEach((h, j) => { if (h && j !== i && f(h)) m = Math.min(m, Math.abs(j - i)); }); return m; };
+    peaks.sort((a, b) => b.weight + (b.exact ? 1 : -b.orb) - a.weight - (a.exact ? 1 : -a.orb) || a.peak - b.peak || (a.id < b.id ? -1 : 1));
+    for (const big of [(h) => SLOW.includes(h.tb) || h.lunation, (h) => h.tb === 'Mars']) for (const p of peaks.filter(big)) {
+      const reach = p.lunation ? 0 : !p.exact ? 8 : p.tb === 'Mars' ? 1 : 3;
+      const spot = p.span.filter((h) => Math.abs(h.day - p.day) <= reach && !out[h.day] && gap(h.day, (x) => x.id === h.id) > 5).sort((a, b) => Math.abs(a.day - p.day) - Math.abs(b.day - p.day) || a.day - b.day)[0];
+      if (spot) out[spot.day] = spot;
+    }
+    const tired = (i, h) => { const a = gap(i, (x) => x.pt === h.pt); return a <= 1 ? 2 : a <= 3 ? 1 : 0; }, fresh = (i, h) => gap(i, (x) => x.id === h.id) > (SLOW.includes(h.tb) ? 7 : 5) && out.filter((x) => x && x.id === h.id).length < 5;
+    const pick = (i, l, rank) => l.filter((h) => fresh(i, h)).map((h) => [rank(h) - tired(i, h), h]).sort((a, b) => b[0] - a[0] || (a[1].peak || 0) - (b[1].peak || 0) || (a[1].id < b[1].id ? -1 : 1)).map((x) => x[1])[0];
+    // exact quick transits first, strongest day first; then what is still within orb; then the Moon
+    const free = () => out.map((h, i) => (h ? -1 : i)).filter((i) => i >= 0);
+    for (const i of free()) { const h = pick(i, daily[i].filter((x) => x.exact), (x) => x.weight); if (h) out[i] = h; }
+    for (const i of free()) { const h = pick(i, daily[i], (x) => x.weight - x.orb) || pick(i, moon[i], (x) => x.weight); if (h) out[i] = h; }
+    const close = links.slice(0, 5); for (const i of free()) if (close.length) { const l = close[i % close.length]; out[i] = { still: true, np: l.a, other: l.b, aspect: l.aspect, orb: l.orb, who: people[0].who, why: [] }; }
+    // which pass this is, for a planet that turns back over the same degree; and what the birthday changes
+    const seen = {}, series = (b) => (seen[b] ??= Array.from({ length: Math.ceil((n + 660) / 3) }, (_, x) => lon(b, begin(x * 3 - 330))));
+    out.forEach((h, i) => {
+      if (!h || h.still) return; delete h.span; delete h.weight;
+      if (h.lunation) return;
+      if (!['Sun', 'Moon'].includes(h.tb)) h.retro = off(T[i + 1][h.tb], T[i][h.tb]) < 0;
+      if (h.peakExact && ['Mars', 'Jupiter', 'Saturn'].includes(h.tb)) {
+        const c = [], L = series(h.tb); for (let x = 0; x + 1 < L.length; x++) { const y = off(L[x], h.goal), z = off(L[x + 1], h.goal); if (Math.abs(y) < 20 && Math.abs(z) < 20 && ((y <= 0 && z > 0) || (y >= 0 && z < 0))) c.push(t0 + (x * 3 - 330 + (3 * y) / (y - z)) * DAY); }
+        if (c.length > 1) { const me = c.reduce((a, t, x) => (Math.abs(t - h.peak) < Math.abs(c[a] - h.peak) ? x : a), 0); if (Math.abs(c[me] - h.peak) < 3 * DAY) h.pass = [me + 1, c.length]; }
+      }
+      h.ret = h.tb === h.np && h.aspect === 'conjunct' && h.who !== 'us';
+      if (h.ret && h.tb === 'Sun') { const f = profection(people.find((p) => p.who === h.who).chart, noonOf(i + 3)); h.newLord = f && f.lord; }
+      if (h.why.includes('lord')) h.topic = profection(people.find((p) => p.who === h.who).chart, noonOf(i)).topic;
+    });
     return out;
   }
   // with no charts yet: the sign the Moon is in
